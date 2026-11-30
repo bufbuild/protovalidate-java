@@ -55,7 +55,6 @@ final class CustomOverload {
     bindings.addAll(
         Arrays.asList(
             celGetField(),
-            celFormat(),
             celStartsWithBytes(),
             celEndsWithBytes(),
             celContainsBytes(),
@@ -97,15 +96,6 @@ final class CustomOverload {
           }
           return ProtoAdapter.toCel(field, message.getField(field));
         });
-  }
-
-  /**
-   * Creates a custom binary function overload for the "format" operation.
-   *
-   * @return The {@link CelFunctionBinding} instance for the "format" operation.
-   */
-  private static CelFunctionBinding celFormat() {
-    return CelFunctionBinding.from("format_list_dyn", String.class, List.class, Format::format);
   }
 
   /**
@@ -299,7 +289,7 @@ final class CustomOverload {
     return CelFunctionBinding.from(
         "is_ip_prefix_int_bool",
         Arrays.asList(String.class, Long.class, Boolean.class),
-        (args) -> isIpPrefix((String) args[0], (Long) args[1], (Boolean) args[2]));
+        args -> isIpPrefix((String) args[0], (Long) args[1], (Boolean) args[2]));
   }
 
   /**

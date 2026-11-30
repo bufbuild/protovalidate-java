@@ -15,6 +15,7 @@
 package build.buf.protovalidate;
 
 import build.buf.protovalidate.exceptions.CompilationException;
+import build.buf.validate.EnumRules;
 import build.buf.validate.FieldPath;
 import build.buf.validate.FieldPathElement;
 import build.buf.validate.FieldRules;
@@ -34,9 +35,13 @@ import dev.cel.bundle.CelBuilder;
 import dev.cel.common.types.StructTypeReference;
 import dev.cel.common.values.CelByteString;
 import dev.cel.runtime.CelEvaluationException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +60,12 @@ final class EvaluatorBuilder {
   private static final FieldPathElement CEL_EXPRESSION_FIELD_PATH_ELEMENT =
       FieldPathUtils.fieldPathElement(
           FieldRules.getDescriptor().findFieldByNumber(FieldRules.CEL_EXPRESSION_FIELD_NUMBER));
+
+  private static final Set<String> STRUCT_TYPE_NAMES =
+      Collections.unmodifiableSet(
+          new HashSet<>(
+              Arrays.asList(
+                  "google.protobuf.Struct", "google.protobuf.Value", "google.protobuf.ListValue")));
 
   private volatile Map<Descriptor, MessageEvaluator> evaluatorCache = Collections.emptyMap();
 
@@ -181,8 +192,58 @@ final class EvaluatorBuilder {
       }
       MessageEvaluator msgEval = new MessageEvaluator();
       cache.put(desc, msgEval);
-      buildMessage(desc, msgEval);
+      if (!isRuleFreeStructType(desc)) {
+        buildMessage(desc, msgEval);
+      }
+      msgEval.finishBuilding();
       return msgEval;
+    }
+
+    /**
+     * Struct, Value and ListValue form a rule-free cycle, which would otherwise be walked on every
+     * validation. Treat them as tautologies unless a non-standard descriptor adds rules.
+     */
+    private boolean isRuleFreeStructType(Descriptor desc) throws CompilationException {
+      try {
+        Set<Descriptor> seen = new HashSet<>();
+        Deque<Descriptor> pending = new ArrayDeque<>();
+        pending.push(desc);
+        while (!pending.isEmpty()) {
+          Descriptor message = pending.pop();
+          if (!seen.add(message)) {
+            continue;
+          }
+          if (!STRUCT_TYPE_NAMES.contains(message.getFullName())
+              || !resolver.resolveMessageRules(message).equals(MessageRules.getDefaultInstance())) {
+            return false;
+          }
+          for (Descriptors.OneofDescriptor oneof : message.getOneofs()) {
+            if (!resolver.resolveOneofRules(oneof).equals(OneofRules.getDefaultInstance())) {
+              return false;
+            }
+          }
+          for (FieldDescriptor field : message.getFields()) {
+            if (!resolver.resolveFieldRules(field).equals(FieldRules.getDefaultInstance())) {
+              return false;
+            }
+            if (field.getJavaType() != FieldDescriptor.JavaType.MESSAGE) {
+              continue;
+            }
+            if (field.isMapField()) {
+              FieldDescriptor mapValue = field.getMessageType().findFieldByNumber(2);
+              if (mapValue.getJavaType() == FieldDescriptor.JavaType.MESSAGE) {
+                pending.push(mapValue.getMessageType());
+              }
+            } else {
+              pending.push(field.getMessageType());
+            }
+          }
+        }
+        return true;
+      } catch (InvalidProtocolBufferException e) {
+        throw new CompilationException(
+            "failed to parse proto definition: " + desc.getFullName(), e);
+      }
     }
 
     private void buildMessage(Descriptor desc, MessageEvaluator msgEval)
@@ -308,7 +369,6 @@ final class EvaluatorBuilder {
       processWrapperRules(fieldDescriptor, fieldRules, valueEvaluator);
       processStandardRules(fieldDescriptor, fieldRules, valueEvaluator);
       processAnyRules(fieldDescriptor, fieldRules, valueEvaluator);
-      processEnumRules(fieldDescriptor, fieldRules, valueEvaluator);
       processMapRules(fieldDescriptor, fieldRules, valueEvaluator);
       processRepeatedRules(fieldDescriptor, fieldRules, valueEvaluator);
     }
@@ -456,7 +516,13 @@ final class EvaluatorBuilder {
       ValueEvaluator unwrapped =
           new ValueEvaluator(
               valueEvaluatorEval.getDescriptor(), valueEvaluatorEval.getNestedRule());
-      buildValue(fieldDescriptor.getMessageType().findFieldByName("value"), fieldRules, unwrapped);
+      // Only the type rules apply to the inner value; the outer pipeline already
+      // handled the rest (cel, cel_expression, ...), which would otherwise run twice.
+      FieldRules innerRules =
+          FieldRules.newBuilder()
+              .setField(expectedWrapperDescriptor, fieldRules.getField(expectedWrapperDescriptor))
+              .build();
+      buildValue(fieldDescriptor.getMessageType().findFieldByName("value"), innerRules, unwrapped);
       valueEvaluatorEval.append(unwrapped);
     }
 
@@ -466,7 +532,9 @@ final class EvaluatorBuilder {
 
       // If this is a wrapper field, just return. Wrapper fields are handled by
       // processWrapperRules and their unwrapped values are passed through the process gauntlet.
-      if (fieldDescriptor.getJavaType() == FieldDescriptor.JavaType.MESSAGE) {
+      // A list of wrappers still needs its list-level rules (min_items, unique).
+      if (fieldDescriptor.getJavaType() == FieldDescriptor.JavaType.MESSAGE
+          && (!fieldDescriptor.isRepeated() || valueEvaluatorEval.hasNestedRule())) {
         FieldDescriptor expectedWrapperDescriptor =
             DescriptorMappings.expectedWrapperRules(fieldDescriptor.getMessageType().getFullName());
         if (expectedWrapperDescriptor != null) {
@@ -474,6 +542,28 @@ final class EvaluatorBuilder {
         }
       }
 
+      // defined_only has its own evaluator; keep it in validate.proto order,
+      // between const and the remaining enum rules.
+      EnumRules enumRules = fieldRules.getEnum();
+      if (fieldDescriptor.getJavaType() == FieldDescriptor.JavaType.ENUM
+          && enumRules.getDefinedOnly()) {
+        if (enumRules.hasConst()) {
+          FieldRules constRules =
+              FieldRules.newBuilder()
+                  .setEnum(EnumRules.newBuilder().setConst(enumRules.getConst()))
+                  .build();
+          appendStandardRules(fieldDescriptor, constRules, valueEvaluatorEval);
+          fieldRules = fieldRules.toBuilder().setEnum(enumRules.toBuilder().clearConst()).build();
+        }
+        valueEvaluatorEval.append(
+            new EnumEvaluator(valueEvaluatorEval, fieldDescriptor.getEnumType().getValues()));
+      }
+      appendStandardRules(fieldDescriptor, fieldRules, valueEvaluatorEval);
+    }
+
+    private void appendStandardRules(
+        FieldDescriptor fieldDescriptor, FieldRules fieldRules, ValueEvaluator valueEvaluatorEval)
+        throws CompilationException {
       // Try native rule evaluators when opted in. Any rule covered natively is cleared on the
       // residual builder so CEL only compiles what's left; rules without a native implementation
       // remain on the residual and CEL handles them.
@@ -508,18 +598,6 @@ final class EvaluatorBuilder {
               typeURLDesc,
               fieldRules.getAny().getInList(),
               fieldRules.getAny().getNotInList()));
-    }
-
-    private void processEnumRules(
-        FieldDescriptor fieldDescriptor, FieldRules fieldRules, ValueEvaluator valueEvaluatorEval) {
-      if (fieldDescriptor.getJavaType() != FieldDescriptor.JavaType.ENUM) {
-        return;
-      }
-      if (fieldRules.getEnum().getDefinedOnly()) {
-        Descriptors.EnumDescriptor enumDescriptor = fieldDescriptor.getEnumType();
-        valueEvaluatorEval.append(
-            new EnumEvaluator(valueEvaluatorEval, enumDescriptor.getValues()));
-      }
     }
 
     private void processMapRules(
