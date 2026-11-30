@@ -44,8 +44,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Exercises {@link Validator#validate(ValidateMessage)} with an alternative-runtime {@link
@@ -53,6 +57,78 @@ import org.junit.jupiter.api.Test;
  * {@code com.google.protobuf.Message}.
  */
 public class ValidateMessageTest {
+  private static Stream<Arguments> customRuleCases() {
+    return Stream.of(true, false)
+        .flatMap(nativeRules ->
+            Stream.of(true, false)
+                .flatMap(stringResult ->
+                    Stream.of(true, false)
+                        .map(valid -> Arguments.of(nativeRules, stringResult, valid))));
+  }
+
+  @ParameterizedTest(name = "nativeRules={0}, stringResult={1}, valid={2}")
+  @MethodSource("customRuleCases")
+  public void customRulesDoNotReadMessageJvmValues(
+      boolean nativeRules, boolean stringResult, boolean valid) throws Exception {
+    String result = stringResult ? " ? '' : 'invalid name'" : "";
+    Rule messageRule =
+        Rule.newBuilder()
+            .setId("message_rule")
+            .setMessage("invalid name")
+            .setExpression("this.name == 'alice'" + result)
+            .build();
+    Rule fieldRule =
+        messageRule.toBuilder()
+            .setId("field_rule")
+            .setExpression("this == 'alice'" + result)
+            .build();
+    DescriptorProto messageType =
+        DescriptorProto.newBuilder()
+            .setName("CustomRules")
+            .setOptions(
+                MessageOptions.newBuilder()
+                    .setExtension(
+                        ValidateProto.message,
+                        MessageRules.newBuilder().addCel(messageRule).build()))
+            .addField(
+                FieldDescriptorProto.newBuilder()
+                    .setName("name")
+                    .setNumber(1)
+                    .setType(FieldDescriptorProto.Type.TYPE_STRING)
+                    .setOptions(fieldRule(FieldRules.newBuilder().addCel(fieldRule))))
+            .build();
+    Descriptors.Descriptor descriptor =
+        Descriptors.FileDescriptor.buildFrom(
+                FileDescriptorProto.newBuilder()
+                    .setName("custom_rules.proto")
+                    .setSyntax("proto3")
+                    .addMessageType(messageType)
+                    .build(),
+                new Descriptors.FileDescriptor[] {})
+            .findMessageTypeByName("CustomRules");
+    ValidateMessage message =
+        new MapValidateMessage(
+            descriptor,
+            Collections.singletonMap(descriptor.findFieldByName("name"), valid ? "alice" : "bob"));
+    Validator validator =
+        ValidatorFactory.newBuilder()
+            .withConfig(Config.newBuilder().setEnableNativeRules(nativeRules).build())
+            .build();
+
+    ValidationResult resultValue = validator.validate(message);
+
+    if (valid) {
+      assertThat(resultValue.getViolations()).isEmpty();
+    } else {
+      assertThat(resultValue.getViolations())
+          .extracting(violation -> violation.toProto().getRuleId())
+          .containsExactlyInAnyOrder("message_rule", "field_rule");
+      assertThat(resultValue.getViolations())
+          .extracting(violation -> violation.toProto().getMessage())
+          .containsOnly("invalid name");
+    }
+  }
+
   @Test
   public void violations() throws Exception {
     // "Person" has two scalar fields with buf.validate.field rules and a

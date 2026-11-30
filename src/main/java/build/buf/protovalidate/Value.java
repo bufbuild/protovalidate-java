@@ -83,6 +83,10 @@ public interface Value {
    * Get the underlying value and cast it to the class type, which will be a type checkable
    * internally by protovalidate-java.
    *
+   * <p>Values returned by {@link ValidateMessage#getField}, {@link #repeatedValue}, or {@link
+   * #mapValue} must support {@code Object.class} for zero-value checks and violation details,
+   * including message-valued fields and elements.
+   *
    * @param clazz The inferred class.
    * @return The value cast to the inferred class type.
    * @param <T> The class type.
