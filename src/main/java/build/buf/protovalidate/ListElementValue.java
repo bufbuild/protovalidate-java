@@ -39,7 +39,10 @@ final class ListElementValue implements Value {
   ListElementValue(Descriptors.FieldDescriptor fieldDescriptor, Object value) {
     this.value = value;
     this.fieldDescriptor = fieldDescriptor;
-    this.message = value instanceof Message ? new ProtobufValidateMessage((Message) value) : null;
+    this.message =
+        fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE
+            ? new ProtobufValidateMessage((Message) value)
+            : null;
   }
 
   @Override

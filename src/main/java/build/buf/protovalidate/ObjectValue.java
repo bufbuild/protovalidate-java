@@ -46,7 +46,11 @@ final class ObjectValue implements Value {
   ObjectValue(Descriptors.FieldDescriptor fieldDescriptor, Object value) {
     this.fieldDescriptor = fieldDescriptor;
     this.value = value;
-    this.message = value instanceof Message ? new ProtobufValidateMessage((Message) value) : null;
+    this.message =
+        !fieldDescriptor.isRepeated()
+                && fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE
+            ? new ProtobufValidateMessage((Message) value)
+            : null;
   }
 
   @Override
