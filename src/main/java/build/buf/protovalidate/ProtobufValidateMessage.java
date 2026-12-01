@@ -16,7 +16,9 @@ package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.Descriptors.OneofDescriptor;
 import com.google.protobuf.Message;
+import org.jspecify.annotations.Nullable;
 
 class ProtobufValidateMessage implements ValidateMessage {
   private final Message message;
@@ -36,7 +38,17 @@ class ProtobufValidateMessage implements ValidateMessage {
 
   @Override
   public boolean hasField(FieldDescriptor field) {
-    return message.hasField(field);
+    return field.isRepeated() ? message.getRepeatedFieldCount(field) > 0 : message.hasField(field);
+  }
+
+  @Override
+  public @Nullable FieldDescriptor getOneofFieldDescriptor(OneofDescriptor oneof) {
+    return message.getOneofFieldDescriptor(oneof);
+  }
+
+  @Override
+  public boolean isEmpty() {
+    return message.equals(message.getDefaultInstanceForType());
   }
 
   @Override

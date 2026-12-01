@@ -50,7 +50,7 @@ final class MessageOneofEvaluator implements Evaluator {
     }
     int hasCount = 0;
     for (FieldDescriptor field : fields) {
-      if (FieldEvaluator.isFieldSet(msg, field)) {
+      if (msg.hasField(field)) {
         hasCount++;
       }
     }

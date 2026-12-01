@@ -827,7 +827,14 @@ public class ValidateMessageTest {
 
     @Override
     public boolean hasField(Descriptors.FieldDescriptor field) {
-      return fields.containsKey(field);
+      Object value = fields.get(field);
+      if (value instanceof Map) {
+        return !((Map<?, ?>) value).isEmpty();
+      }
+      if (value instanceof List) {
+        return !((List<?>) value).isEmpty();
+      }
+      return value != null && (field.hasPresence() || !value.equals(field.getDefaultValue()));
     }
 
     @Override

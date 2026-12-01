@@ -39,11 +39,14 @@ public interface Validator {
   /**
    * Validates a message provided as a {@link ValidateMessage}. Used by alternative protobuf
    * runtimes that reflect over their own message types via this interface rather than going through
-   * a {@link Message}.
+   * a {@link Message}. The default implementation throws {@link ValidationException} when this
+   * overload is unsupported.
    *
    * @param message the {@link ValidateMessage} view of the message to validate.
    * @return the {@link ValidationResult} from the evaluation.
    * @throws ValidationException if there are any compilation or validation execution errors.
    */
-  ValidationResult validate(ValidateMessage message) throws ValidationException;
+  default ValidationResult validate(ValidateMessage message) throws ValidationException {
+    throw new ValidationException("ValidateMessage validation is unsupported");
+  }
 }

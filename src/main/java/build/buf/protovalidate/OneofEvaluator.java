@@ -51,7 +51,7 @@ final class OneofEvaluator implements Evaluator {
     if (message == null) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    boolean hasField = descriptor.getFields().stream().anyMatch(message::hasField);
+    boolean hasField = message.getOneofFieldDescriptor(descriptor) != null;
     if (!required || hasField) {
       return RuleViolation.NO_VIOLATIONS;
     }

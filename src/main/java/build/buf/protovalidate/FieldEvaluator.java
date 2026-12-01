@@ -98,7 +98,7 @@ final class FieldEvaluator implements Evaluator {
     if (message == null) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    boolean hasField = isFieldSet(message, descriptor);
+    boolean hasField = message.hasField(descriptor);
     if (required && !hasField) {
       return Collections.singletonList(
           RuleViolation.newBuilder()
@@ -113,19 +113,5 @@ final class FieldEvaluator implements Evaluator {
       return RuleViolation.NO_VIOLATIONS;
     }
     return valueEvaluator.evaluate(message.getField(descriptor), failFast);
-  }
-
-  /**
-   * Returns whether the given field is set on the message. Handles repeated and map fields, which
-   * require inspecting the list/map contents rather than a presence bit.
-   */
-  static boolean isFieldSet(ValidateMessage message, FieldDescriptor field) {
-    if (field.isRepeated()) {
-      if (field.isMapField()) {
-        return !message.getField(field).mapValue().isEmpty();
-      }
-      return !message.getField(field).repeatedValue().isEmpty();
-    }
-    return message.hasField(field);
   }
 }

@@ -29,6 +29,8 @@ final class ListElementValue implements Value {
   /** Object type since the object type is inferred from the field descriptor. */
   private final Object value;
 
+  private @Nullable ProtobufValidateMessage message;
+
   /**
    * {@link com.google.protobuf.Descriptors.FieldDescriptor} is the field descriptor for the value.
    */
@@ -46,10 +48,10 @@ final class ListElementValue implements Value {
 
   @Override
   public @Nullable ValidateMessage messageValue() {
-    if (fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
-      return new ProtobufValidateMessage((Message) value);
+    if (message == null && value instanceof Message) {
+      message = new ProtobufValidateMessage((Message) value);
     }
-    return null;
+    return message;
   }
 
   @Override
