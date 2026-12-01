@@ -35,7 +35,7 @@ final class ObjectValue implements Value {
   /** Object type since the object type is inferred from the field descriptor. */
   private final Object value;
 
-  private @Nullable ProtobufValidateMessage message;
+  private final @Nullable ProtobufValidateMessage message;
 
   /**
    * Constructs a new {@link ObjectValue}.
@@ -46,6 +46,7 @@ final class ObjectValue implements Value {
   ObjectValue(Descriptors.FieldDescriptor fieldDescriptor, Object value) {
     this.fieldDescriptor = fieldDescriptor;
     this.value = value;
+    this.message = value instanceof Message ? new ProtobufValidateMessage((Message) value) : null;
   }
 
   @Override
@@ -56,9 +57,6 @@ final class ObjectValue implements Value {
   @Nullable
   @Override
   public ValidateMessage messageValue() {
-    if (message == null && value instanceof Message) {
-      message = new ProtobufValidateMessage((Message) value);
-    }
     return message;
   }
 
