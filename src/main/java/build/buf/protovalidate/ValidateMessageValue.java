@@ -46,7 +46,7 @@ final class ValidateMessageValue implements Value {
 
   @Override
   public Object celValue() {
-    return message.celValue();
+    return ValidateMessages.cel(message);
   }
 
   @Override

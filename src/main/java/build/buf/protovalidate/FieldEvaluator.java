@@ -112,6 +112,6 @@ final class FieldEvaluator implements Evaluator {
     if (this.shouldIgnoreEmpty() && !hasField) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    return valueEvaluator.evaluate(message.getField(descriptor), failFast);
+    return valueEvaluator.evaluate(ValidateMessages.field(message, descriptor), failFast);
   }
 }

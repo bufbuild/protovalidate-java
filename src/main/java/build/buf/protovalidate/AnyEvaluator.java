@@ -82,7 +82,7 @@ final class AnyEvaluator implements Evaluator {
       return RuleViolation.NO_VIOLATIONS;
     }
     List<RuleViolation.Builder> violationList = new ArrayList<>();
-    String typeURL = anyValue.getField(typeURLDescriptor).jvmValue(String.class);
+    String typeURL = ValidateMessages.field(anyValue, typeURLDescriptor).jvmValue(String.class);
     if (!in.isEmpty() && !in.contains(typeURL)) {
       RuleViolation.Builder violation =
           RuleViolation.newBuilder()

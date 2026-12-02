@@ -21,36 +21,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * {@link Value} is a wrapper around a protobuf value that provides helper methods for accessing the
- * value.
- *
- * <p>Field values and collection elements use the following representations. Unsigned raw integers
- * use the signed Java type with the same bit pattern. Enum numbers must fit in a signed 32-bit
- * integer.
- *
- * <table>
- * <caption>Value representations by protobuf type</caption>
- * <tr><th>Protobuf type</th><th>{@code rawValue()}</th><th>{@code jvmValue(Object.class)}</th></tr>
- * <tr><td>32-bit signed integers</td><td>{@link Integer}</td><td>{@link Integer} or {@link Long}</td></tr>
- * <tr><td>64-bit signed integers</td><td>{@link Long}</td><td>{@link Long}</td></tr>
- * <tr><td>32-bit unsigned integers</td><td>{@link Integer}</td><td>{@link com.google.common.primitives.UnsignedLong}</td></tr>
- * <tr><td>64-bit unsigned integers</td><td>{@link Long}</td><td>{@link com.google.common.primitives.UnsignedLong}</td></tr>
- * <tr><td>float</td><td>{@link Float}</td><td>{@link Double}</td></tr>
- * <tr><td>double</td><td>{@link Double}</td><td>{@link Double}</td></tr>
- * <tr><td>bool</td><td>{@link Boolean}</td><td>{@link Boolean}</td></tr>
- * <tr><td>string</td><td>{@link String}</td><td>{@link String}</td></tr>
- * <tr><td>bytes</td><td>{@link com.google.protobuf.ByteString}</td><td>{@link dev.cel.common.values.CelByteString}</td></tr>
- * <tr><td>enum</td><td>{@link Descriptors.EnumValueDescriptor}, {@link Integer}, or {@link Long}</td><td>{@link Integer} or {@link Long}</td></tr>
- * <tr><td>message or group</td><td>The runtime's message object</td><td>The runtime's message object or its adapted representation</td></tr>
- * <tr><td>repeated</td><td>{@link List} of raw elements</td><td>{@link List} of JVM elements</td></tr>
- * <tr><td>map</td><td>{@link Map} of raw keys and values, or a {@link List} of protobuf-java entry messages</td><td>{@link Map} of JVM keys and values</td></tr>
- * </table>
- *
- * <p>Message validation and emptiness checks use {@link #messageValue()}, so message objects need
- * not implement protobuf-java's {@code Message} or compare equal across runtimes. The
- * representation returned by {@link #celValue()} must independently satisfy CEL's type
- * requirements.
+ * value. Implementations convert from the runtime's representation; see {@link
+ * ValidateMessage#getField} for the plain representation other runtimes supply.
  */
-public interface Value {
+interface Value {
   /**
    * Get the field descriptor that corresponds to the underlying Value, if it is a message field.
    *

@@ -22,7 +22,6 @@ import build.buf.protovalidate.ValidateMessage;
 import build.buf.protovalidate.ValidationResult;
 import build.buf.protovalidate.Validator;
 import build.buf.protovalidate.ValidatorFactory;
-import build.buf.protovalidate.Value;
 import build.buf.protovalidate.exceptions.ValidationException;
 import build.buf.validate.BytesRules;
 import build.buf.validate.EnumRules;
@@ -37,7 +36,6 @@ import build.buf.validate.StringRules;
 import build.buf.validate.UInt32Rules;
 import build.buf.validate.UInt64Rules;
 import build.buf.validate.ValidateProto;
-import com.google.common.primitives.UnsignedLong;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.EnumDescriptorProto;
@@ -54,14 +52,13 @@ import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
 import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.UnknownFieldSet;
-import dev.cel.common.values.CelByteString;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -507,116 +504,8 @@ class ExternalRuntimeTest {
     }
 
     @Override
-    public Value getField(FieldDescriptor field) {
-      Object value = fields.get(field.getName());
-      if (value == null) {
-        if (field.isMapField()) {
-          value = Collections.emptyMap();
-        } else if (field.isRepeated()) {
-          value = Collections.emptyList();
-        } else {
-          value = field.getDefaultValue();
-        }
-      }
-      return new ExternalValue(field, value);
-    }
-
-    @Override
-    public Object celValue() {
-      Map<String, Object> values = new HashMap<>();
-      for (FieldDescriptor field : descriptor.getFields()) {
-        values.put(field.getName(), getField(field).celValue());
-      }
-      return values;
-    }
-  }
-
-  private static final class ExternalValue implements Value {
-    private final FieldDescriptor field;
-    private final Object value;
-
-    ExternalValue(FieldDescriptor field, Object value) {
-      this.field = field;
-      this.value = value;
-    }
-
-    @Override
-    public FieldDescriptor fieldDescriptor() {
-      return field;
-    }
-
-    @Override
-    public ValidateMessage messageValue() {
-      return value instanceof ExternalMessage ? (ExternalMessage) value : null;
-    }
-
-    @Override
-    public Object rawValue() {
-      return value;
-    }
-
-    @Override
-    public List<Value> repeatedValue() {
-      List<Value> values = new ArrayList<>();
-      if (value instanceof List) {
-        for (Object item : (List<?>) value) {
-          values.add(new ExternalValue(field, item));
-        }
-      }
-      return values;
-    }
-
-    @Override
-    public Map<Value, Value> mapValue() {
-      Map<Value, Value> values = new HashMap<>();
-      if (value instanceof Map) {
-        ((Map<?, ?>) value)
-            .forEach((key, item) ->
-                values.put(
-                    new ExternalValue(field.getMessageType().findFieldByNumber(1), key),
-                    new ExternalValue(field.getMessageType().findFieldByNumber(2), item)));
-      }
-      return values;
-    }
-
-    @Override
-    public Object celValue() {
-      if (value instanceof Integer && field.getType() == FieldDescriptor.Type.UINT32) {
-        return UnsignedLong.valueOf(Integer.toUnsignedLong((Integer) value));
-      }
-      if (value instanceof Long && field.getType() == FieldDescriptor.Type.UINT64) {
-        return UnsignedLong.fromLongBits((Long) value);
-      }
-      if (value instanceof Integer) {
-        return ((Integer) value).longValue();
-      }
-      if (value instanceof Float) {
-        return ((Float) value).doubleValue();
-      }
-      if (value instanceof ByteString) {
-        return CelByteString.of(((ByteString) value).toByteArray());
-      }
-      if (value instanceof ExternalMessage) {
-        return ((ExternalMessage) value).celValue();
-      }
-      if (value instanceof Map) {
-        Map<Object, Object> values = new HashMap<>();
-        mapValue().forEach((key, item) -> values.put(key.celValue(), item.celValue()));
-        return values;
-      }
-      if (value instanceof List) {
-        return repeatedValue().stream().map(Value::celValue).collect(Collectors.toList());
-      }
-      return value;
-    }
-
-    @Override
-    public <T> T jvmValue(Class<T> clazz) {
-      return clazz.cast(
-          (value instanceof Integer && field.getJavaType() == FieldDescriptor.JavaType.ENUM)
-                  || value instanceof ExternalMessage
-              ? value
-              : celValue());
+    public @Nullable Object getField(FieldDescriptor field) {
+      return fields.get(field.getName());
     }
   }
 }

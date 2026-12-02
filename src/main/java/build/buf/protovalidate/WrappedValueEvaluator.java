@@ -62,7 +62,7 @@ final class WrappedValueEvaluator implements Evaluator {
       // proto3 message-typed field absent — no value to validate.
       return RuleViolation.NO_VIOLATIONS;
     }
-    Value innerValue = message.getField(innerField);
+    Value innerValue = ValidateMessages.field(message, innerField);
     return inner.evaluate(innerValue, failFast);
   }
 }

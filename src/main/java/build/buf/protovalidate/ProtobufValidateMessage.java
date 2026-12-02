@@ -15,20 +15,31 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors.Descriptor;
+import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.OneofDescriptor;
 import com.google.protobuf.Message;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-class ProtobufValidateMessage implements ValidateMessage {
+/** {@link ValidateMessage} over a protobuf-java {@link Message}. */
+final class ProtobufValidateMessage implements ValidateMessage {
   private final Message message;
 
   ProtobufValidateMessage(Message message) {
     this.message = message;
   }
 
-  public Message getMessage() {
+  Message getMessage() {
     return message;
+  }
+
+  /** The validator reads protobuf-java fields through this, skipping the plain conversion. */
+  Value fieldValue(FieldDescriptor field) {
+    return new ObjectValue(field, message.getField(field));
   }
 
   @Override
@@ -52,12 +63,40 @@ class ProtobufValidateMessage implements ValidateMessage {
   }
 
   @Override
-  public Value getField(FieldDescriptor field) {
-    return new ObjectValue(field, message.getField(field));
+  public @Nullable Object getField(FieldDescriptor field) {
+    if (!field.isRepeated() && field.hasPresence() && !message.hasField(field)) {
+      return null;
+    }
+    Object value = message.getField(field);
+    if (field.isMapField()) {
+      FieldDescriptor keyField = field.getMessageType().findFieldByNumber(1);
+      FieldDescriptor valueField = field.getMessageType().findFieldByNumber(2);
+      Map<Object, Object> out = new LinkedHashMap<>();
+      for (Object entry : (List<?>) value) {
+        Message entryMessage = (Message) entry;
+        out.put(
+            plain(keyField, entryMessage.getField(keyField)),
+            plain(valueField, entryMessage.getField(valueField)));
+      }
+      return out;
+    }
+    if (field.isRepeated()) {
+      List<Object> out = new ArrayList<>();
+      for (Object element : (List<?>) value) {
+        out.add(plain(field, element));
+      }
+      return out;
+    }
+    return plain(field, value);
   }
 
-  @Override
-  public Object celValue() {
-    return message;
+  private static Object plain(FieldDescriptor field, Object value) {
+    if (value instanceof EnumValueDescriptor) {
+      return ((EnumValueDescriptor) value).getNumber();
+    }
+    if (field.getJavaType() == FieldDescriptor.JavaType.MESSAGE) {
+      return new ProtobufValidateMessage((Message) value);
+    }
+    return value;
   }
 }

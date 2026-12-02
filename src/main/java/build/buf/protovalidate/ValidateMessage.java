@@ -75,19 +75,25 @@ public interface ValidateMessage {
   }
 
   /**
-   * Get the value described by the provided field descriptor.
+   * Returns the plain Java value of a field, or null when the field is unset. The validator
+   * substitutes the protobuf default for unset fields and does all conversion for CEL itself.
+   *
+   * <p>Singular values use these types. Unsigned integers use the signed type with the same bits.
+   *
+   * <ul>
+   *   <li>int32, sint32, sfixed32, uint32, fixed32: {@link Integer}
+   *   <li>int64, sint64, sfixed64, uint64, fixed64: {@link Long}
+   *   <li>float: {@link Float}; double: {@link Double}; bool: {@link Boolean}
+   *   <li>string: {@link String}; bytes: {@link com.google.protobuf.ByteString}
+   *   <li>enum: the number as an {@link Integer}
+   *   <li>message: a {@link ValidateMessage}
+   * </ul>
+   *
+   * <p>Repeated fields are a {@link java.util.List} of those values, and map fields a {@link
+   * java.util.Map}.
    *
    * @param field The field descriptor for which to retrieve a value.
-   * @return The value corresponding to the field descriptor.
+   * @return The field's value, or null when the field is unset.
    */
-  Value getField(FieldDescriptor field);
-
-  /**
-   * Returns the representation of this message to hand to CEL for {@code this}-variable rule
-   * evaluation. Implementations return whichever form CEL can navigate for their runtime, such as a
-   * {@link com.google.protobuf.Message} or a {@code dev.cel.common.values.CelValue}.
-   *
-   * @return The CEL-navigable representation of this message.
-   */
-  Object celValue();
+  @Nullable Object getField(FieldDescriptor field);
 }
