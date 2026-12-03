@@ -229,10 +229,7 @@ final class PlainValue implements Value {
       List<Object> out = new ArrayList<>();
       for (Value item : repeatedValue()) {
         ValidateMessage itemMessage = item.messageValue();
-        out.add(
-            itemMessage != null && isTimeType()
-                ? ValidateMessages.cel(itemMessage)
-                : item.jvmValue(Object.class));
+        out.add(itemMessage != null ? timeOrMessage(itemMessage) : item.jvmValue(Object.class));
       }
       return clazz.cast(out);
     }
@@ -244,17 +241,14 @@ final class PlainValue implements Value {
       return clazz.cast(out);
     }
     if (isMessage()) {
-      return clazz.cast(!element && isTimeType() ? ValidateMessages.cel(message()) : message());
+      return clazz.cast(element ? message() : timeOrMessage(message()));
     }
     return clazz.cast(scalarCel());
   }
 
-  private boolean isTimeType() {
-    if (field.getJavaType() != JavaType.MESSAGE) {
-      return false;
-    }
-    String type = field.getMessageType().getFullName();
-    return type.equals("google.protobuf.Timestamp") || type.equals("google.protobuf.Duration");
+  private static Object timeOrMessage(ValidateMessage message) {
+    Object time = ValidateMessages.time(message);
+    return time != null ? time : message;
   }
 
   private boolean isList() {

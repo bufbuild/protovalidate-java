@@ -650,7 +650,7 @@ final class EvaluatorBuilder {
                   cel.createProgram(astExpression.ast),
                   astExpression.source,
                   rulePath,
-                  new MessageValue(rules.get(i)),
+                  new ValidateMessageValue(new ProtobufValidateMessage(rules.get(i))),
                   null));
         } catch (CelEvaluationException e) {
           throw new CompilationException("failed to evaluate rule " + rules.get(i).getId(), e);

@@ -15,6 +15,7 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors.Descriptor;
+import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
 import dev.cel.common.types.CelType;
@@ -93,28 +94,8 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
 
   @Override
   public boolean equals(@Nullable Object other) {
-    ValidateMessageStruct that = asStruct(other);
-    if (that == null
-        || !descriptor.getFullName().equals(that.descriptor.getFullName())
-        || descriptor.getFields().size() != that.descriptor.getFields().size()) {
-      return false;
-    }
-    for (FieldDescriptor field : descriptor.getFields()) {
-      // The other message may use a different descriptor instance for the same type, and
-      // protobuf-java rejects a FieldDescriptor from another instance.
-      FieldDescriptor thatField = that.descriptor.findFieldByNumber(field.getNumber());
-      if (thatField == null) {
-        return false;
-      }
-      boolean present = message.hasField(field);
-      if (present != that.message.hasField(thatField)) {
-        return false;
-      }
-      if (present && !celEquals(select(field.getName()), that.select(thatField.getName()))) {
-        return false;
-      }
-    }
-    return true;
+    ValidateMessage that = asMessage(other);
+    return that != null && contentEquals(message, that);
   }
 
   @Override
@@ -128,39 +109,57 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
     return hash;
   }
 
-  // A protobuf-java message is compared field by field, so CEL message literals and nested
-  // protobuf-java values compare equal to structs with the same contents.
-  private static @Nullable ValidateMessageStruct asStruct(@Nullable Object value) {
+  // CEL message literals and nested protobuf-java values compare equal to structs with the same
+  // contents.
+  private static @Nullable ValidateMessage asMessage(@Nullable Object value) {
     if (value instanceof ValidateMessageStruct) {
-      return (ValidateMessageStruct) value;
+      return ((ValidateMessageStruct) value).message;
     }
     if (value instanceof Message) {
-      return new ValidateMessageStruct(new ProtobufValidateMessage((Message) value));
+      return new ProtobufValidateMessage((Message) value);
     }
     return null;
   }
 
-  // A ValidateMessage's wrapper, Timestamp and Duration fields read as CEL values, but a
-  // protobuf-java message's read as messages unless they use the generated classes.
-  private static Object unwrap(Object value) {
-    if (!(value instanceof Message)) {
-      return value;
+  // Compares getField's plain values rather than CEL values, so types that CEL converts, such as
+  // wrappers and Timestamps, need no special cases.
+  private static boolean contentEquals(ValidateMessage left, ValidateMessage right) {
+    Descriptor leftType = left.getDescriptorForType();
+    Descriptor rightType = right.getDescriptorForType();
+    if (!leftType.getFullName().equals(rightType.getFullName())
+        || leftType.getFields().size() != rightType.getFields().size()) {
+      return false;
     }
-    Message message = (Message) value;
-    if (ValidateMessages.isWrapper(message.getDescriptorForType())) {
-      FieldDescriptor field = message.getDescriptorForType().findFieldByName("value");
-      return ProtoAdapter.scalarToCel(field.getType(), message.getField(field));
+    for (FieldDescriptor leftField : leftType.getFields()) {
+      // The messages may use different descriptor instances for the same type, and protobuf-java
+      // rejects a FieldDescriptor from another instance.
+      FieldDescriptor rightField = rightType.findFieldByNumber(leftField.getNumber());
+      if (rightField == null) {
+        return false;
+      }
+      boolean present = left.hasField(leftField);
+      if (present != right.hasField(rightField)) {
+        return false;
+      }
+      if (present && !plainEquals(plainField(left, leftField), plainField(right, rightField))) {
+        return false;
+      }
     }
-    Object time = ValidateMessages.time(new ProtobufValidateMessage(message));
-    return time != null ? time : value;
+    return true;
   }
 
-  private static boolean celEquals(Object left, Object right) {
-    left = unwrap(left);
-    right = unwrap(right);
-    ValidateMessageStruct struct = asStruct(left);
-    if (struct != null) {
-      return struct.equals(right);
+  // Other runtimes' values are type-checked, as they are when a rule reads the field.
+  private static @Nullable Object plainField(ValidateMessage message, FieldDescriptor field) {
+    return message instanceof ProtobufValidateMessage
+        ? message.getField(field)
+        : ValidateMessages.field(message, field).rawValue();
+  }
+
+  private static boolean plainEquals(@Nullable Object left, @Nullable Object right) {
+    left = enumNumber(left);
+    right = enumNumber(right);
+    if (left instanceof ValidateMessage && right instanceof ValidateMessage) {
+      return contentEquals((ValidateMessage) left, (ValidateMessage) right);
     }
     if (left instanceof List && right instanceof List) {
       List<?> leftList = (List<?>) left;
@@ -169,7 +168,7 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
         return false;
       }
       for (int i = 0; i < leftList.size(); i++) {
-        if (!celEquals(leftList.get(i), rightList.get(i))) {
+        if (!plainEquals(leftList.get(i), rightList.get(i))) {
           return false;
         }
       }
@@ -183,12 +182,16 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
       }
       for (Map.Entry<?, ?> entry : leftMap.entrySet()) {
         if (!rightMap.containsKey(entry.getKey())
-            || !celEquals(entry.getValue(), rightMap.get(entry.getKey()))) {
+            || !plainEquals(entry.getValue(), rightMap.get(entry.getKey()))) {
           return false;
         }
       }
       return true;
     }
     return Objects.equals(left, right);
+  }
+
+  private static @Nullable Object enumNumber(@Nullable Object value) {
+    return value instanceof EnumValueDescriptor ? ((EnumValueDescriptor) value).getNumber() : value;
   }
 }
