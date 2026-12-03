@@ -79,21 +79,21 @@ Forward compatibility is preserved by a clone-and-clear contract: when protovali
 
 ## Other Protobuf runtimes
 
-`protovalidate-java` validates protobuf-java messages out of the box. To validate messages from another JVM Protobuf runtime, wrap each message in a `ValidateMessage` that returns plain Java values for its fields:
+`protovalidate-java` validates protobuf-java messages out of the box. To validate messages from another JVM Protobuf runtime without converting them to protobuf-java first, wrap each message in a `ValidateMessage` that returns plain Java values for its fields:
 
 ```java
 final class MyMessage implements ValidateMessage {
     @Override public Descriptor getDescriptorForType() { ... }
     // Repeated and map fields are present when non-empty.
     @Override public boolean hasField(FieldDescriptor field) { ... }
-    // The value of a present field; nested messages are also ValidateMessages.
-    @Override public Object getField(FieldDescriptor field) { ... }
+    // The field's value, or null when unset; nested messages are also ValidateMessages.
+    @Override public @Nullable Object getField(FieldDescriptor field) { ... }
 }
 
 ValidationResult result = validator.validate(new MyMessage(message));
 ```
 
-The Javadoc on `ValidateMessage.getField` lists the Java type to return for each Protobuf field type. `protovalidate-java` copies the fields into a protobuf-java `DynamicMessage` and validates that, so a message from another runtime is validated exactly like a protobuf-java one. For a complete implementation backed by a `Map`, see [`ExternalRuntimeTest`](src/test/java/build/buf/protovalidate/external/ExternalRuntimeTest.java).
+The Javadoc on `ValidateMessage.getField` lists the Java type to return for each Protobuf field type. `protovalidate-java` converts these values for CEL itself, so implementations don't depend on CEL. For a complete implementation backed by a `Map`, see [`ExternalRuntimeTest`](src/test/java/build/buf/protovalidate/external/ExternalRuntimeTest.java).
 
 ## Additional languages and repositories
 

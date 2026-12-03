@@ -47,7 +47,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Exercises {@link Validator#validate(ValidateMessage)} with an alternative-runtime {@link
@@ -305,26 +304,26 @@ public class ValidateMessageTest {
         .hasMessageContaining("ValidateMessage");
   }
 
-  @ParameterizedTest(name = "nativeRules={0}")
-  @ValueSource(booleans = {true, false})
-  public void scalarFieldRequiresDocumentedType(boolean nativeRules) throws Exception {
+  @Test
+  public void messageValueJvmValueUnsupported() throws Exception {
+    // A message has no raw scalar form, so jvmValue is unsupported on a message-backed Value.
     Descriptors.Descriptor descriptor = buildPersonDescriptor();
     Descriptors.Descriptor addressDescriptor =
         descriptor.findFieldByName("address").getMessageType();
 
-    // age is an int32; a Long must fail with an error naming the field.
-    Map<Descriptors.FieldDescriptor, Object> fields =
-        personFields(descriptor, "alice", 30, address(addressDescriptor, "Main Street"));
-    fields.put(descriptor.findFieldByName("age"), 30L);
-    ValidateMessage message = new MapValidateMessage(descriptor, fields);
+    Value messageValue = new ValidateMessageValue(address(addressDescriptor, "Main Street"));
+    assertThatThrownBy(() -> messageValue.jvmValue(Object.class))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("jvmValue returns a raw scalar for native rule evaluation")
+        .hasMessageContaining("not supported on a message value")
+        .hasMessageContaining("ValidateMessage.getField() implementation returned a message value");
 
-    Validator validator =
-        ValidatorFactory.newBuilder()
-            .withConfig(Config.newBuilder().setEnableNativeRules(nativeRules).build())
-            .build();
-    assertThatThrownBy(() -> validator.validate(message))
-        .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("field \"example.Person.age\" has an invalid value");
+    Value protobufMessageValue = new MessageValue(Timestamp.getDefaultInstance());
+    assertThatThrownBy(() -> protobufMessageValue.jvmValue(Object.class))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("jvmValue returns a raw scalar for native rule evaluation")
+        .hasMessageContaining("not supported on a message value")
+        .hasMessageContaining("use messageValue() or celValue() instead");
   }
 
   @Test
