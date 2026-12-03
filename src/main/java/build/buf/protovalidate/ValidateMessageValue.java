@@ -52,9 +52,8 @@ final class ValidateMessageValue implements Value {
   @Override
   public <T> T jvmValue(Class<T> clazz) {
     throw new UnsupportedOperationException(
-        "jvmValue returns a raw scalar for native rule evaluation and is not supported on a message"
-            + " value; a ValidateMessage.getField() implementation returned a message value for a"
-            + " field evaluated as a scalar");
+        "jvmValue returns a raw scalar for native rule evaluation and is not supported on the"
+            + " message being validated");
   }
 
   @Override

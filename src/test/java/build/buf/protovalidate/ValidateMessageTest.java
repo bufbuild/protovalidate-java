@@ -340,8 +340,7 @@ public class ValidateMessageTest {
     assertThatThrownBy(() -> messageValue.jvmValue(Object.class))
         .isInstanceOf(UnsupportedOperationException.class)
         .hasMessageContaining("jvmValue returns a raw scalar for native rule evaluation")
-        .hasMessageContaining("not supported on a message value")
-        .hasMessageContaining("ValidateMessage.getField() implementation returned a message value");
+        .hasMessageContaining("not supported on the message being validated");
 
     Value protobufMessageValue = new MessageValue(Timestamp.getDefaultInstance());
     assertThatThrownBy(() -> protobufMessageValue.jvmValue(Object.class))

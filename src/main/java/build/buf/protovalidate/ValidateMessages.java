@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /** Reads {@link ValidateMessage} fields as validator {@link Value}s and CEL values. */
 final class ValidateMessages {
@@ -52,8 +53,21 @@ final class ValidateMessages {
     if (message instanceof ProtobufValidateMessage) {
       return ((ProtobufValidateMessage) message).getMessage();
     }
+    Object time = time(message);
+    if (time != null) {
+      return time;
+    }
     Descriptor descriptor = message.getDescriptorForType();
-    String name = descriptor.getFullName();
+    if (isWrapper(descriptor)) {
+      return field(message, requiredField(descriptor, "value")).celValue();
+    }
+    Object copy = ProtobufCopies.copyIfSpecial(message);
+    return copy != null ? copy : new ValidateMessageStruct(message);
+  }
+
+  /** Returns a Timestamp as an {@link Instant} and a Duration as a {@link Duration}, or null. */
+  static @Nullable Object time(ValidateMessage message) {
+    String name = message.getDescriptorForType().getFullName();
     try {
       if (name.equals("google.protobuf.Timestamp")) {
         return Instant.ofEpochSecond(longField(message, "seconds"), longField(message, "nanos"));
@@ -66,11 +80,7 @@ final class ValidateMessages {
       // ExecutionExceptions.
       throw new IllegalArgumentException(name + " value is out of range: " + e.getMessage(), e);
     }
-    if (isWrapper(descriptor)) {
-      return field(message, requiredField(descriptor, "value")).celValue();
-    }
-    Object copy = ProtobufCopies.copyIfSpecial(message);
-    return copy != null ? copy : new ValidateMessageStruct(message);
+    return null;
   }
 
   static boolean isWrapper(Descriptor descriptor) {

@@ -140,16 +140,19 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
     return null;
   }
 
-  // A ValidateMessage's wrapper fields read as their scalar, but a protobuf-java message's read
-  // as the wrapper message, so compare wrappers by the value they hold.
+  // A ValidateMessage's wrapper, Timestamp and Duration fields read as CEL values, but a
+  // protobuf-java message's read as messages unless they use the generated classes.
   private static Object unwrap(Object value) {
-    if (value instanceof Message
-        && ValidateMessages.isWrapper(((Message) value).getDescriptorForType())) {
-      Message wrapper = (Message) value;
-      FieldDescriptor field = wrapper.getDescriptorForType().findFieldByName("value");
-      return ProtoAdapter.scalarToCel(field.getType(), wrapper.getField(field));
+    if (!(value instanceof Message)) {
+      return value;
     }
-    return value;
+    Message message = (Message) value;
+    if (ValidateMessages.isWrapper(message.getDescriptorForType())) {
+      FieldDescriptor field = message.getDescriptorForType().findFieldByName("value");
+      return ProtoAdapter.scalarToCel(field.getType(), message.getField(field));
+    }
+    Object time = ValidateMessages.time(new ProtobufValidateMessage(message));
+    return time != null ? time : value;
   }
 
   private static boolean celEquals(Object left, Object right) {

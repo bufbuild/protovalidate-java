@@ -29,9 +29,13 @@ import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
+import com.google.protobuf.Duration;
+import com.google.protobuf.DurationProto;
 import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Int64Value;
 import com.google.protobuf.Message;
+import com.google.protobuf.Timestamp;
+import com.google.protobuf.TimestampProto;
 import com.google.protobuf.WrappersProto;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -165,6 +169,52 @@ public class ValidateMessageCelCollectionTest {
     assertThat(struct)
         .isNotEqualTo(
             protobuf.toBuilder().setField(inner.findFieldByName("w"), Int64Value.of(7)).build());
+  }
+
+  // A CEL message literal for a runtime-built descriptor holds its Timestamp and Duration as
+  // DynamicMessages, which CEL doesn't convert to time values.
+  @Test
+  public void structEqualsMessageWithTimeFields() {
+    Descriptor outer =
+        buildOuterDescriptor(
+            "this.target == test.v1.Inner{ts: timestamp('1970-01-01T00:00:05Z'), d: duration('6s')}"
+                + " && this.items[0] == this.target");
+    Descriptor inner = outer.getFile().findMessageTypeByName("Inner");
+    DynamicMessage protobuf =
+        DynamicMessage.newBuilder(inner)
+            .setField(inner.findFieldByName("ts"), timeMessage(Timestamp.getDescriptor(), 5))
+            .setField(inner.findFieldByName("d"), timeMessage(Duration.getDescriptor(), 6))
+            .build();
+    Map<FieldDescriptor, Object> fields = new HashMap<>();
+    fields.put(outer.findFieldByName("target"), MapValidateMessage.copyOf(protobuf));
+    fields.put(
+        outer.findFieldByName("items"),
+        Collections.singletonList(MapValidateMessage.copyOf(protobuf)));
+    ValidateMessageStruct struct = new ValidateMessageStruct(MapValidateMessage.copyOf(protobuf));
+
+    assertThat(struct).isEqualTo(protobuf);
+    assertThat(struct)
+        .isNotEqualTo(
+            protobuf.toBuilder()
+                .setField(inner.findFieldByName("d"), timeMessage(Duration.getDescriptor(), 7))
+                .build());
+    assertThat(outcome(new MapValidateMessage(outer, fields))).isEqualTo("[]");
+  }
+
+  // cel-java compares a message literal on the left of == with its own equals, which can't see
+  // into a ValidateMessage. This pins that known difference, so a cel-java change shows up here.
+  @Test
+  public void messageLiteralOnLeftDiffersFromProtobufJava() {
+    Descriptor outer = buildOuterDescriptor("test.v1.Inner{name: 'alice'} == this.target");
+
+    assertThat(outcome(dynamicOuter(outer))).isEqualTo("[]");
+    assertThat(outcome(plainOuter(outer))).isNotEqualTo("[]");
+  }
+
+  private static DynamicMessage timeMessage(Descriptor type, long seconds) {
+    return DynamicMessage.newBuilder(type)
+        .setField(type.findFieldByName("seconds"), seconds)
+        .build();
   }
 
   // Each call builds new descriptor instances, as a runtime with its own descriptors has.
@@ -355,6 +405,12 @@ public class ValidateMessageCelCollectionTest {
                 field("ws", 4, FieldDescriptorProto.Type.TYPE_MESSAGE)
                     .setLabel(FieldDescriptorProto.Label.LABEL_REPEATED)
                     .setTypeName(".google.protobuf.Int64Value"))
+            .addField(
+                field("ts", 5, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setTypeName(".google.protobuf.Timestamp"))
+            .addField(
+                field("d", 6, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setTypeName(".google.protobuf.Duration"))
             .build();
     try {
       return FileDescriptor.buildFrom(
@@ -364,12 +420,19 @@ public class ValidateMessageCelCollectionTest {
                   .setSyntax("proto3")
                   .addDependency(ValidateProto.getDescriptor().getName())
                   .addDependency(WrappersProto.getDescriptor().getName())
+                  .addDependency(TimestampProto.getDescriptor().getName())
+                  .addDependency(DurationProto.getDescriptor().getName())
                   .addEnumType(enumType)
                   .addMessageType(inner)
                   .addMessageType(scalars)
                   .addMessageType(outer)
                   .build(),
-              new FileDescriptor[] {ValidateProto.getDescriptor(), WrappersProto.getDescriptor()})
+              new FileDescriptor[] {
+                ValidateProto.getDescriptor(),
+                WrappersProto.getDescriptor(),
+                TimestampProto.getDescriptor(),
+                DurationProto.getDescriptor()
+              })
           .findMessageTypeByName("Outer");
     } catch (Exception e) {
       throw new IllegalStateException(e);

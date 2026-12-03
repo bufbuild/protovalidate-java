@@ -152,6 +152,27 @@ public class ValidateMessageRulesTest {
                 + " google.protobuf.FieldDescriptorProto.Type");
   }
 
+  // A runtime that builds descriptors again for nested messages would have its fields read with
+  // the parent schema's descriptors, which it doesn't recognize, so they'd read as unset.
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  public void nestedMessagesMustUseTheFieldsDescriptor(boolean nativeRules) {
+    Descriptor copy = buildRulesDescriptor();
+    ValidateMessage message =
+        new MapValidateMessage(
+            RULES,
+            Collections.singletonMap(
+                CHILD,
+                new MapValidateMessage(
+                    copy, Collections.singletonMap(copy.findFieldByName("number"), -1))));
+
+    assertThatThrownBy(() -> validator(nativeRules).validate(message))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining(
+            "field \"test.v1.Rules.child\" holds a test.v1.Rules whose descriptor isn't the"
+                + " field's message type");
+  }
+
   private static List<String> violatedKeys(ValidationResult result) {
     return result.getViolations().stream()
         .map(violation -> violation.toProto().getField().getElements(0).getStringKey())

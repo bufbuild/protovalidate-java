@@ -15,6 +15,7 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.ByteString;
+import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
@@ -80,10 +81,20 @@ final class PlainValue implements Value {
     }
     requireType(field, scalarType(typeField), item);
     if (typeField.getJavaType() == JavaType.MESSAGE) {
+      Descriptor expected = typeField.getMessageType();
+      Descriptor actual = ((ValidateMessage) item).getDescriptorForType();
       // Rules for the declared type would read another type's fields as unset.
-      requireTypeName(
-          typeField.getMessageType().getFullName(),
-          ((ValidateMessage) item).getDescriptorForType().getFullName());
+      requireTypeName(expected.getFullName(), actual.getFullName());
+      // Evaluators read nested messages with the parent schema's field descriptors.
+      if (actual != expected) {
+        throw new IllegalArgumentException(
+            "field \""
+                + field.getFullName()
+                + "\" holds a "
+                + actual.getFullName()
+                + " whose descriptor isn't the field's message type; use"
+                + " FieldDescriptor.getMessageType() for nested messages");
+      }
     }
   }
 
