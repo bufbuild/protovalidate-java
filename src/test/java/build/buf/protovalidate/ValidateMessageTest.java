@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Exercises {@link Validator#validate(ValidateMessage)} with an alternative-runtime {@link
@@ -302,6 +303,29 @@ public class ValidateMessageTest {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("address")
         .hasMessageContaining("ValidateMessage");
+  }
+
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void scalarFieldRequiresDocumentedType(boolean nativeRules) throws Exception {
+    Descriptors.Descriptor descriptor = buildPersonDescriptor();
+    Descriptors.Descriptor addressDescriptor =
+        descriptor.findFieldByName("address").getMessageType();
+
+    // age is an int32; a Long must fail with a clear error, not a ClassCastException.
+    Map<Descriptors.FieldDescriptor, Object> fields =
+        personFields(descriptor, "alice", 30, address(addressDescriptor, "Main Street"));
+    fields.put(descriptor.findFieldByName("age"), 30L);
+    ValidateMessage message = new MapValidateMessage(descriptor, fields);
+
+    Validator validator =
+        ValidatorFactory.newBuilder()
+            .withConfig(Config.newBuilder().setEnableNativeRules(nativeRules).build())
+            .build();
+    // The message-level CEL rule reads age first, so the error arrives wrapped by CEL.
+    assertThatThrownBy(() -> validator.validate(message))
+        .hasMessageContaining("field \"example.Person.age\" must be of type Integer")
+        .hasMessageContaining("but got java.lang.Long");
   }
 
   @Test

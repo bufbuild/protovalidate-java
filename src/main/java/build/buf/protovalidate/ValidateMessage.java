@@ -90,7 +90,8 @@ public interface ValidateMessage {
    * </ul>
    *
    * <p>Repeated fields are a {@link java.util.List} of those values, and map fields a {@link
-   * java.util.Map}.
+   * java.util.Map}. If a value has a different type, validation fails with an exception that names
+   * the field.
    *
    * @param field The field descriptor for which to retrieve a value.
    * @return The field's value, or null when the field is unset.

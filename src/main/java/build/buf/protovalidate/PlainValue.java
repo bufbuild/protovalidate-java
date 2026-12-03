@@ -39,6 +39,56 @@ final class PlainValue implements Value {
     this.field = field;
     this.value = value;
     this.element = element;
+    checkType();
+  }
+
+  // Fails here, naming the field, instead of as a ClassCastException in a rule evaluator.
+  private void checkType() {
+    if (value == null) {
+      return;
+    }
+    Class<?> expected = expectedType();
+    if (expected.isInstance(value)
+        || (field.getJavaType() == JavaType.ENUM && value instanceof EnumValueDescriptor)) {
+      return;
+    }
+    throw new IllegalArgumentException(
+        "field \""
+            + field.getFullName()
+            + "\" must be of type "
+            + expected.getSimpleName()
+            + ", but got "
+            + value.getClass().getName());
+  }
+
+  private Class<?> expectedType() {
+    if (isList()) {
+      return List.class;
+    }
+    if (isMap()) {
+      return Map.class;
+    }
+    switch (field.getJavaType()) {
+      case INT:
+      case ENUM:
+        return Integer.class;
+      case LONG:
+        return Long.class;
+      case FLOAT:
+        return Float.class;
+      case DOUBLE:
+        return Double.class;
+      case BOOLEAN:
+        return Boolean.class;
+      case STRING:
+        return String.class;
+      case BYTE_STRING:
+        return ByteString.class;
+      case MESSAGE:
+        return ValidateMessage.class;
+    }
+    throw new IllegalStateException(
+        "field \"" + field.getFullName() + "\" has unknown java type " + field.getJavaType());
   }
 
   @Override
@@ -161,13 +211,6 @@ final class PlainValue implements Value {
     if (value == null) {
       return new EmptyValidateMessage(field.getMessageType());
     }
-    if (!(value instanceof ValidateMessage)) {
-      throw new IllegalArgumentException(
-          "message field \""
-              + field.getName()
-              + "\" must be provided as a ValidateMessage, but got "
-              + value.getClass().getName());
-    }
     return (ValidateMessage) value;
   }
 
@@ -178,7 +221,7 @@ final class PlainValue implements Value {
       }
       return value instanceof EnumValueDescriptor
           ? ((EnumValueDescriptor) value).getNumber()
-          : ((Number) value).intValue();
+          : value;
     }
     if (value != null) {
       return value;
