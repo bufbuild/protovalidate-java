@@ -29,9 +29,11 @@ clean:  ## Delete intermediate build artifacts
 	$(GRADLE) clean
 
 .PHONY: conformance
-conformance: ## Execute conformance tests with native rule evaluators enabled and disabled.
+conformance: ## Execute conformance tests with native rules on and off, for Message and ValidateMessage.
 	ENABLE_NATIVE_RULES=true $(GRADLE) conformance:conformance
 	ENABLE_NATIVE_RULES=false $(GRADLE) conformance:conformance
+	ENABLE_NATIVE_RULES=true VALIDATE_MESSAGE=true $(GRADLE) conformance:conformance
+	ENABLE_NATIVE_RULES=false VALIDATE_MESSAGE=true $(GRADLE) conformance:conformance
 
 .PHONY: help
 help: ## Describe useful make targets
