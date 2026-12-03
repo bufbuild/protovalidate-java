@@ -32,10 +32,8 @@ import com.google.protobuf.Descriptors.FileDescriptor;
 import com.google.protobuf.DynamicMessage;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -302,40 +300,5 @@ public class ValidateMessageCelCollectionTest {
   private static FieldDescriptorProto.Builder innerField(String name, int number) {
     return field(name, number, FieldDescriptorProto.Type.TYPE_MESSAGE)
         .setTypeName(".test.v1.Inner");
-  }
-
-  private static final class MapValidateMessage implements ValidateMessage {
-    private final Descriptor descriptor;
-    private final Map<FieldDescriptor, Object> fields;
-
-    MapValidateMessage(Descriptor descriptor, Map<FieldDescriptor, Object> fields) {
-      this.descriptor = descriptor;
-      this.fields = fields;
-    }
-
-    @Override
-    public Descriptor getDescriptorForType() {
-      return descriptor;
-    }
-
-    @Override
-    public boolean hasField(FieldDescriptor field) {
-      Object value = fields.get(field);
-      if (value instanceof Map) {
-        return !((Map<?, ?>) value).isEmpty();
-      }
-      if (value instanceof List) {
-        return !((List<?>) value).isEmpty();
-      }
-      if (value instanceof ValidateMessage) {
-        return true;
-      }
-      return value != null && !value.equals(field.getDefaultValue());
-    }
-
-    @Override
-    public @Nullable Object getField(FieldDescriptor field) {
-      return fields.get(field);
-    }
   }
 }

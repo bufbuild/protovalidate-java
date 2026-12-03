@@ -62,7 +62,8 @@ final class ValidateMessages {
     if (isWrapper(descriptor)) {
       return field(message, requiredField(descriptor, "value")).celValue();
     }
-    return new ValidateMessageStruct(message);
+    Object copy = ProtobufCopies.copyIfSpecial(message);
+    return copy != null ? copy : new ValidateMessageStruct(message);
   }
 
   static boolean isWrapper(Descriptor descriptor) {
