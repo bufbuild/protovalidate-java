@@ -21,6 +21,7 @@ import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -104,7 +105,7 @@ final class PlainValue implements Value {
   @Override
   public Object rawValue() {
     if (isList()) {
-      return list();
+      return field.getJavaType() == JavaType.ENUM ? enumNumbers() : list();
     }
     if (isMap()) {
       return map();
@@ -134,7 +135,8 @@ final class PlainValue implements Value {
     }
     FieldDescriptor keyField = field.getMessageType().findFieldByNumber(1);
     FieldDescriptor valueField = field.getMessageType().findFieldByNumber(2);
-    Map<Value, Value> out = new HashMap<>();
+    // Keeps the caller's order, so violations come out in the same order on every run.
+    Map<Value, Value> out = new LinkedHashMap<>();
     for (Map.Entry<?, ?> entry : map().entrySet()) {
       out.put(
           new PlainValue(keyField, entry.getKey(), false),
@@ -182,6 +184,14 @@ final class PlainValue implements Value {
       return clazz.cast(out);
     }
     if (isMessage()) {
+      // ObjectValue reports singular protobuf-java Timestamp and Duration fields as java.time
+      // values, and ListElementValue reports list elements as messages.
+      String type = field.getMessageType().getFullName();
+      if (!element
+          && (type.equals("google.protobuf.Timestamp")
+              || type.equals("google.protobuf.Duration"))) {
+        return clazz.cast(ValidateMessages.cel(message()));
+      }
       return clazz.cast(message());
     }
     return clazz.cast(scalarCel());
@@ -203,6 +213,16 @@ final class PlainValue implements Value {
     return value == null ? Collections.emptyList() : (List<?>) value;
   }
 
+  // Enum elements may be Integers or EnumValueDescriptors, so rules such as repeated.unique
+  // compare them by number.
+  private List<Object> enumNumbers() {
+    List<Object> out = new ArrayList<>();
+    for (Value item : repeatedValue()) {
+      out.add(item.rawValue());
+    }
+    return out;
+  }
+
   private Map<?, ?> map() {
     return value == null ? Collections.emptyMap() : (Map<?, ?>) value;
   }
@@ -216,17 +236,12 @@ final class PlainValue implements Value {
 
   private Object scalar() {
     if (field.getJavaType() == JavaType.ENUM) {
-      if (value == null) {
-        return field.getEnumType().getValues().get(0).getNumber();
-      }
-      return value instanceof EnumValueDescriptor
-          ? ((EnumValueDescriptor) value).getNumber()
-          : value;
+      Object number = value == null ? field.getDefaultValue() : value;
+      return number instanceof EnumValueDescriptor
+          ? ((EnumValueDescriptor) number).getNumber()
+          : number;
     }
-    if (value != null) {
-      return value;
-    }
-    return field.getJavaType() == JavaType.BYTE_STRING ? ByteString.EMPTY : field.getDefaultValue();
+    return value != null ? value : field.getDefaultValue();
   }
 
   private Object scalarCel() {

@@ -19,7 +19,7 @@ import com.google.protobuf.Descriptors;
 import com.google.protobuf.Message;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -103,7 +103,8 @@ final class ObjectValue implements Value {
 
     Descriptors.FieldDescriptor keyDesc = fieldDescriptor.getMessageType().findFieldByNumber(1);
     Descriptors.FieldDescriptor valDesc = fieldDescriptor.getMessageType().findFieldByNumber(2);
-    Map<Value, Value> out = new HashMap<>(input.size());
+    // Keeps the entries' order, so violations come out in the same order on every run.
+    Map<Value, Value> out = new LinkedHashMap<>(input.size());
     for (AbstractMessage entry : input) {
       Object keyValue = entry.getField(keyDesc);
       Value keyJavaValue = new ObjectValue(keyDesc, keyValue);

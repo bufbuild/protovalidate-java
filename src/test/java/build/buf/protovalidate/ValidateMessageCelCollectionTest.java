@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -98,6 +99,29 @@ public class ValidateMessageCelCollectionTest {
       })
   public void readsUnsignedListElements(String expression) {
     assertThat(outcome(plainOuter(buildOuterDescriptor(expression)))).isEqualTo("[]");
+  }
+
+  // Each call builds new descriptor instances, as a runtime with its own descriptors has.
+  @Test
+  public void structEqualsMessageWithAnotherDescriptorInstance() {
+    Descriptor plainInner = buildOuterDescriptor("true").getFile().findMessageTypeByName("Inner");
+    Descriptor protobufInner =
+        buildOuterDescriptor("true").getFile().findMessageTypeByName("Inner");
+    ValidateMessageStruct struct =
+        new ValidateMessageStruct(
+            new MapValidateMessage(
+                plainInner, Collections.singletonMap(plainInner.findFieldByName("name"), "alice")));
+
+    assertThat(struct)
+        .isEqualTo(
+            DynamicMessage.newBuilder(protobufInner)
+                .setField(protobufInner.findFieldByName("name"), "alice")
+                .build());
+    assertThat(struct)
+        .isNotEqualTo(
+            DynamicMessage.newBuilder(protobufInner)
+                .setField(protobufInner.findFieldByName("name"), "bob")
+                .build());
   }
 
   private String outcome(Object message) {

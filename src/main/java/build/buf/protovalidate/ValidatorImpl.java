@@ -15,6 +15,7 @@
 package build.buf.protovalidate;
 
 import build.buf.protovalidate.exceptions.CompilationException;
+import build.buf.protovalidate.exceptions.ExecutionException;
 import build.buf.protovalidate.exceptions.ValidationException;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Message;
@@ -57,8 +58,19 @@ final class ValidatorImpl implements Validator {
       return ValidationResult.EMPTY;
     }
     Evaluator evaluator = evaluatorBuilder.load(message.getDescriptorForType());
-    List<RuleViolation.Builder> result =
-        evaluator.evaluate(new ValidateMessageValue(message), this.failFast);
+    List<RuleViolation.Builder> result;
+    try {
+      result = evaluator.evaluate(new ValidateMessageValue(message), this.failFast);
+    } catch (IllegalArgumentException e) {
+      // A CEL rule that reads a field of the wrong type already reports it as an
+      // ExecutionException, so a native rule that reads it first does the same.
+      if (message instanceof ProtobufValidateMessage) {
+        throw e;
+      }
+      ExecutionException wrapped = new ExecutionException(String.valueOf(e.getMessage()));
+      wrapped.initCause(e);
+      throw wrapped;
+    }
     if (result.isEmpty()) {
       return ValidationResult.EMPTY;
     }

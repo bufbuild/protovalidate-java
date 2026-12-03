@@ -81,15 +81,23 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
   @Override
   public boolean equals(@Nullable Object other) {
     ValidateMessageStruct that = asStruct(other);
-    if (that == null || !descriptor.getFullName().equals(that.descriptor.getFullName())) {
+    if (that == null
+        || !descriptor.getFullName().equals(that.descriptor.getFullName())
+        || descriptor.getFields().size() != that.descriptor.getFields().size()) {
       return false;
     }
     for (FieldDescriptor field : descriptor.getFields()) {
-      boolean present = message.hasField(field);
-      if (present != that.message.hasField(field)) {
+      // The other message may use a different descriptor instance for the same type, and
+      // protobuf-java rejects a FieldDescriptor from another instance.
+      FieldDescriptor thatField = that.descriptor.findFieldByNumber(field.getNumber());
+      if (thatField == null) {
         return false;
       }
-      if (present && !celEquals(select(field.getName()), that.select(field.getName()))) {
+      boolean present = message.hasField(field);
+      if (present != that.message.hasField(thatField)) {
+        return false;
+      }
+      if (present && !celEquals(select(field.getName()), that.select(thatField.getName()))) {
         return false;
       }
     }

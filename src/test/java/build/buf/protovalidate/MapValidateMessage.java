@@ -20,6 +20,7 @@ import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +47,7 @@ final class MapValidateMessage implements ValidateMessage {
     if (field.isMapField()) {
       FieldDescriptor keyField = field.getMessageType().findFieldByNumber(1);
       FieldDescriptor valueField = field.getMessageType().findFieldByNumber(2);
-      Map<Object, Object> map = new HashMap<>();
+      Map<Object, Object> map = new LinkedHashMap<>();
       for (Object entry : (List<?>) value) {
         Message entryMessage = (Message) entry;
         map.put(

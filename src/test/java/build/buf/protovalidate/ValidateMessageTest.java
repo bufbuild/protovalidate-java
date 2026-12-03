@@ -17,6 +17,7 @@ package build.buf.protovalidate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import build.buf.protovalidate.exceptions.ValidationException;
 import build.buf.validate.FieldPathElement;
 import build.buf.validate.FieldRules;
 import build.buf.validate.Int32Rules;
@@ -300,7 +301,7 @@ public class ValidateMessageTest {
 
     Validator validator = ValidatorFactory.newBuilder().build();
     assertThatThrownBy(() -> validator.validate(message))
-        .isInstanceOf(IllegalArgumentException.class)
+        .isInstanceOf(ValidationException.class)
         .hasMessageContaining("address")
         .hasMessageContaining("ValidateMessage");
   }
