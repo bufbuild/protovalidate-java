@@ -35,7 +35,8 @@ final class ObjectValue implements Value {
   /** Object type since the object type is inferred from the field descriptor. */
   private final Object value;
 
-  private final @Nullable ProtobufValidateMessage message;
+  // Created on first use, because most evaluators never ask for the message wrapper.
+  private @Nullable ProtobufValidateMessage message;
 
   /**
    * Constructs a new {@link ObjectValue}.
@@ -46,11 +47,6 @@ final class ObjectValue implements Value {
   ObjectValue(Descriptors.FieldDescriptor fieldDescriptor, Object value) {
     this.fieldDescriptor = fieldDescriptor;
     this.value = value;
-    this.message =
-        !fieldDescriptor.isRepeated()
-                && fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE
-            ? new ProtobufValidateMessage((Message) value)
-            : null;
   }
 
   @Override
@@ -61,6 +57,11 @@ final class ObjectValue implements Value {
   @Nullable
   @Override
   public ValidateMessage messageValue() {
+    if (message == null
+        && !fieldDescriptor.isRepeated()
+        && fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
+      message = new ProtobufValidateMessage((Message) value);
+    }
     return message;
   }
 

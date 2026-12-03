@@ -74,9 +74,7 @@ public class PlainValueTest {
   @Test
   public void rejectsWrongElementType() {
     FieldDescriptor field = field(DescriptorProto.getDescriptor(), "reserved_name");
-    PlainValue list = new PlainValue(field, Collections.singletonList(1), false);
-
-    assertThatThrownBy(list::repeatedValue)
+    assertThatThrownBy(() -> new PlainValue(field, Collections.singletonList(1), false))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("must be of type String");
   }

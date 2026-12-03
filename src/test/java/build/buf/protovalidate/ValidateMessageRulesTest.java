@@ -50,6 +50,7 @@ public class ValidateMessageRulesTest {
   private static final FieldDescriptor NUMBER = RULES.findFieldByName("number");
   private static final FieldDescriptor LABELS = RULES.findFieldByName("labels");
   private static final FieldDescriptor KINDS = RULES.findFieldByName("kinds");
+  private static final FieldDescriptor CHILD = RULES.findFieldByName("child");
 
   // A native rule can read the wrong type before any CEL rule does, so CEL can't wrap the error.
   @ParameterizedTest(name = "nativeRules={0}")
@@ -102,6 +103,53 @@ public class ValidateMessageRulesTest {
     assertThat(result.getViolations())
         .extracting(violation -> violation.toProto().getRuleId())
         .containsExactly("repeated.unique");
+  }
+
+  // repeated.unique reads the whole list, so elements are checked without wrapping each one.
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void listLevelRulesCheckElementTypes(boolean nativeRules) {
+    ValidateMessage wrongType =
+        new MapValidateMessage(RULES, Collections.singletonMap(KINDS, Arrays.asList("a", "b")));
+    ValidateMessage nullElement =
+        new MapValidateMessage(RULES, Collections.singletonMap(KINDS, Arrays.asList(1, null)));
+
+    assertThatThrownBy(() -> validator(nativeRules).validate(wrongType))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("field \"test.v1.Rules.kinds\" must be of type Integer");
+    assertThatThrownBy(() -> validator(nativeRules).validate(nullElement))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("field \"test.v1.Rules.kinds\" must not contain null values");
+  }
+
+  // Rules for the declared type would read another type's fields as unset and skip them.
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void nestedMessagesAndEnumsMustHaveTheDeclaredType(boolean nativeRules) {
+    ValidateMessage wrongMessage =
+        new MapValidateMessage(
+            RULES,
+            Collections.singletonMap(
+                CHILD,
+                new MapValidateMessage(DescriptorProto.getDescriptor(), Collections.emptyMap())));
+    ValidateMessage wrongEnum =
+        new MapValidateMessage(
+            RULES,
+            Collections.singletonMap(
+                KINDS,
+                Collections.singletonList(
+                    FieldDescriptorProto.Type.TYPE_INT32.getValueDescriptor())));
+
+    assertThatThrownBy(() -> validator(nativeRules).validate(wrongMessage))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining(
+            "field \"test.v1.Rules.child\" must be of type test.v1.Rules, but got"
+                + " google.protobuf.DescriptorProto");
+    assertThatThrownBy(() -> validator(nativeRules).validate(wrongEnum))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining(
+            "field \"test.v1.Rules.kinds\" must be of type test.v1.Kind, but got"
+                + " google.protobuf.FieldDescriptorProto.Type");
   }
 
   private static List<String> violatedKeys(ValidationResult result) {
@@ -160,6 +208,9 @@ public class ValidateMessageRulesTest {
                         rules(
                             FieldRules.newBuilder()
                                 .setRepeated(RepeatedRules.newBuilder().setUnique(true)))))
+            .addField(
+                field("child", 4, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setTypeName(".test.v1.Rules"))
             .build();
     try {
       return FileDescriptor.buildFrom(

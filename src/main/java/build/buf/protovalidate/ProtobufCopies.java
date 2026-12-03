@@ -15,6 +15,7 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.Any;
+import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
@@ -48,10 +49,14 @@ final class ProtobufCopies {
       return null;
     }
     // The message's descriptor may not be the generated class's, so copy through the wire form.
+    // protobuf-java has no depth limit for messages built in memory, so neither does the copy.
+    CodedInputStream input = copy(message).toByteString().newCodedInput();
+    input.setRecursionLimit(Integer.MAX_VALUE);
     try {
-      return parser.parseFrom(copy(message).toByteString());
+      return parser.parseFrom(input);
     } catch (InvalidProtocolBufferException e) {
-      throw new IllegalStateException(e);
+      throw new IllegalArgumentException(
+          "can't copy " + message.getDescriptorForType().getFullName() + ": " + e.getMessage(), e);
     }
   }
 

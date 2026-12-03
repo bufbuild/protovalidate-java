@@ -15,9 +15,12 @@
 package build.buf.protovalidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import build.buf.protovalidate.exceptions.ValidationException;
 import build.buf.validate.DurationRules;
 import build.buf.validate.FieldRules;
+import build.buf.validate.Ignore;
 import build.buf.validate.MessageRules;
 import build.buf.validate.RepeatedRules;
 import build.buf.validate.Rule;
@@ -38,6 +41,8 @@ import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
 import com.google.protobuf.TimestampProto;
+import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -133,6 +138,63 @@ public class ValidateMessageDefaultsTest {
     assertThat(plain).isInstanceOf(ValidateMessage.class);
   }
 
+  // A whole list is reported with java.time values, as protobuf-java's ObjectValue reports it.
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void wholeListViolationValuesMatchProtobufJava(boolean nativeRules) throws Exception {
+    Descriptor descriptor = build(MessageOptions.getDefaultInstance(), NO_RULES, NO_RULES);
+    Message message =
+        DynamicMessage.newBuilder(descriptor)
+            .addRepeatedField(
+                descriptor.findFieldByName("tss_min"),
+                Timestamp.newBuilder().setSeconds(1000).build())
+            .build();
+    Validator validator = validator(nativeRules);
+
+    Object protobuf = validator.validate(message).getViolations().get(0).getFieldValue().getValue();
+    Object plain =
+        validator
+            .validate(MapValidateMessage.copyOf(message))
+            .getViolations()
+            .get(0)
+            .getFieldValue()
+            .getValue();
+
+    assertThat(protobuf).isEqualTo(Collections.singletonList(Instant.ofEpochSecond(1000)));
+    assertThat(plain).isEqualTo(protobuf);
+  }
+
+  // Converting a value java.time can't hold reports a ValidationException, not a DateTimeException.
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void outOfRangeTimestampThrowsValidationException(boolean nativeRules) {
+    Descriptor descriptor =
+        build(
+            MessageOptions.getDefaultInstance(),
+            FieldRules.newBuilder()
+                .setTimestamp(
+                    TimestampRules.newBuilder().setGt(Timestamp.newBuilder().setSeconds(100)))
+                .build(),
+            NO_RULES);
+    ValidateMessage message =
+        MapValidateMessage.copyOf(
+            DynamicMessage.newBuilder(descriptor)
+                .setField(
+                    descriptor.findFieldByName("ts"),
+                    Timestamp.newBuilder().setSeconds(Long.MAX_VALUE).build())
+                .build());
+
+    assertThatThrownBy(() -> validator(nativeRules).validate(message))
+        .isInstanceOf(ValidationException.class)
+        .hasMessageContaining("google.protobuf.Timestamp value is out of range");
+  }
+
+  private static Validator validator(boolean nativeRules) {
+    return ValidatorFactory.newBuilder()
+        .withConfig(Config.newBuilder().setEnableNativeRules(nativeRules).build())
+        .build();
+  }
+
   private static List<String> violations(boolean nativeRules, Object message) {
     Validator validator =
         ValidatorFactory.newBuilder()
@@ -187,6 +249,16 @@ public class ValidateMessageDefaultsTest {
                 field("d", 7, FieldDescriptorProto.Type.TYPE_MESSAGE)
                     .setTypeName(".google.protobuf.Duration")
                     .setOptions(rules(durationRules)))
+            .addField(
+                field("tss_min", 9, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setLabel(FieldDescriptorProto.Label.LABEL_REPEATED)
+                    .setTypeName(".google.protobuf.Timestamp")
+                    .setOptions(
+                        rules(
+                            FieldRules.newBuilder()
+                                .setIgnore(Ignore.IGNORE_IF_ZERO_VALUE)
+                                .setRepeated(RepeatedRules.newBuilder().setMinItems(2))
+                                .build())))
             .addField(
                 field("tss", 8, FieldDescriptorProto.Type.TYPE_MESSAGE)
                     .setLabel(FieldDescriptorProto.Label.LABEL_REPEATED)

@@ -43,32 +43,75 @@ final class PlainValue implements Value {
     checkType();
   }
 
-  // Fails here, naming the field, instead of as a ClassCastException in a rule evaluator.
+  // Fails here, naming the field, instead of as a ClassCastException in a rule evaluator. Lists
+  // and maps are checked whole, because list-level rules read them without wrapping each element.
   private void checkType() {
     if (value == null) {
       return;
     }
-    Class<?> expected = expectedType();
-    if (expected.isInstance(value)
-        || (field.getJavaType() == JavaType.ENUM && value instanceof EnumValueDescriptor)) {
-      return;
+    if (isList()) {
+      requireType(field, List.class, value);
+      for (Object item : (List<?>) value) {
+        requireElement(field, item);
+      }
+    } else if (isMap()) {
+      requireType(field, Map.class, value);
+      FieldDescriptor keyField = field.getMessageType().findFieldByNumber(1);
+      FieldDescriptor valueField = field.getMessageType().findFieldByNumber(2);
+      for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+        requireElement(keyField, entry.getKey());
+        requireElement(valueField, entry.getValue());
+      }
+    } else {
+      requireElement(field, value);
     }
-    throw new IllegalArgumentException(
-        "field \""
-            + field.getFullName()
-            + "\" must be of type "
-            + expected.getSimpleName()
-            + ", but got "
-            + value.getClass().getName());
   }
 
-  private Class<?> expectedType() {
-    if (isList()) {
-      return List.class;
+  private void requireElement(FieldDescriptor typeField, @Nullable Object item) {
+    if (item == null) {
+      throw new IllegalArgumentException(
+          "field \"" + field.getFullName() + "\" must not contain null values");
     }
-    if (isMap()) {
-      return Map.class;
+    if (typeField.getJavaType() == JavaType.ENUM && item instanceof EnumValueDescriptor) {
+      requireTypeName(
+          typeField.getEnumType().getFullName(),
+          ((EnumValueDescriptor) item).getType().getFullName());
+      return;
     }
+    requireType(field, scalarType(typeField), item);
+    if (typeField.getJavaType() == JavaType.MESSAGE) {
+      // Rules for the declared type would read another type's fields as unset.
+      requireTypeName(
+          typeField.getMessageType().getFullName(),
+          ((ValidateMessage) item).getDescriptorForType().getFullName());
+    }
+  }
+
+  private void requireTypeName(String expected, String actual) {
+    if (!expected.equals(actual)) {
+      throw new IllegalArgumentException(
+          "field \""
+              + field.getFullName()
+              + "\" must be of type "
+              + expected
+              + ", but got "
+              + actual);
+    }
+  }
+
+  private static void requireType(FieldDescriptor field, Class<?> expected, Object item) {
+    if (!expected.isInstance(item)) {
+      throw new IllegalArgumentException(
+          "field \""
+              + field.getFullName()
+              + "\" must be of type "
+              + expected.getSimpleName()
+              + ", but got "
+              + item.getClass().getName());
+    }
+  }
+
+  private static Class<?> scalarType(FieldDescriptor field) {
     switch (field.getJavaType()) {
       case INT:
       case ENUM:
@@ -169,10 +212,16 @@ final class PlainValue implements Value {
 
   @Override
   public <T> T jvmValue(Class<T> clazz) {
+    // ObjectValue reports protobuf-java Timestamp and Duration values as java.time values,
+    // including inside a whole list, but ListElementValue reports a single element as a message.
     if (isList()) {
       List<Object> out = new ArrayList<>();
       for (Value item : repeatedValue()) {
-        out.add(item.jvmValue(Object.class));
+        ValidateMessage itemMessage = item.messageValue();
+        out.add(
+            itemMessage != null && isTimeType()
+                ? ValidateMessages.cel(itemMessage)
+                : item.jvmValue(Object.class));
       }
       return clazz.cast(out);
     }
@@ -184,17 +233,17 @@ final class PlainValue implements Value {
       return clazz.cast(out);
     }
     if (isMessage()) {
-      // ObjectValue reports singular protobuf-java Timestamp and Duration fields as java.time
-      // values, and ListElementValue reports list elements as messages.
-      String type = field.getMessageType().getFullName();
-      if (!element
-          && (type.equals("google.protobuf.Timestamp")
-              || type.equals("google.protobuf.Duration"))) {
-        return clazz.cast(ValidateMessages.cel(message()));
-      }
-      return clazz.cast(message());
+      return clazz.cast(!element && isTimeType() ? ValidateMessages.cel(message()) : message());
     }
     return clazz.cast(scalarCel());
+  }
+
+  private boolean isTimeType() {
+    if (field.getJavaType() != JavaType.MESSAGE) {
+      return false;
+    }
+    String type = field.getMessageType().getFullName();
+    return type.equals("google.protobuf.Timestamp") || type.equals("google.protobuf.Duration");
   }
 
   private boolean isList() {

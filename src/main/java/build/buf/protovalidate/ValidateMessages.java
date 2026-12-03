@@ -16,6 +16,7 @@ package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -53,11 +54,17 @@ final class ValidateMessages {
     }
     Descriptor descriptor = message.getDescriptorForType();
     String name = descriptor.getFullName();
-    if (name.equals("google.protobuf.Timestamp")) {
-      return Instant.ofEpochSecond(longField(message, "seconds"), longField(message, "nanos"));
-    }
-    if (name.equals("google.protobuf.Duration")) {
-      return Duration.ofSeconds(longField(message, "seconds"), longField(message, "nanos"));
+    try {
+      if (name.equals("google.protobuf.Timestamp")) {
+        return Instant.ofEpochSecond(longField(message, "seconds"), longField(message, "nanos"));
+      }
+      if (name.equals("google.protobuf.Duration")) {
+        return Duration.ofSeconds(longField(message, "seconds"), longField(message, "nanos"));
+      }
+    } catch (DateTimeException | ArithmeticException e) {
+      // The validator reports IllegalArgumentExceptions from other runtimes' values as
+      // ExecutionExceptions.
+      throw new IllegalArgumentException(name + " value is out of range: " + e.getMessage(), e);
     }
     if (isWrapper(descriptor)) {
       return field(message, requiredField(descriptor, "value")).celValue();

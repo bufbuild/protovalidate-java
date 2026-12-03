@@ -43,6 +43,7 @@ import com.google.protobuf.StructProto;
 import com.google.protobuf.Value;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -112,6 +113,38 @@ public class ValidateMessageWellKnownTypesTest {
 
     assertThat(protobuf).as("protobuf-java").isEqualTo("[]");
     assertThat(plain).as("ValidateMessage").isEqualTo(protobuf);
+  }
+
+  // protobuf-java has no depth limit for a message built in memory, so a deep Struct must not
+  // hit the wire format's recursion limit when it's copied for CEL.
+  @Test
+  public void deepStructMatchesProtobufJava() {
+    Value value = string("leaf");
+    for (int i = 0; i < 150; i++) {
+      value = Value.newBuilder().setStructValue(Struct.newBuilder().putFields("a", value)).build();
+    }
+    Rule rule =
+        Rule.newBuilder()
+            .setId("rule")
+            .setMessage("rule")
+            .setExpression("size(this.s) == 1")
+            .build();
+    Descriptor outer =
+        buildOuter(
+            MessageOptions.newBuilder()
+                .setExtension(ValidateProto.message, MessageRules.newBuilder().addCel(rule).build())
+                .build(),
+            FieldRules.getDefaultInstance(),
+            FieldRules.getDefaultInstance());
+    DynamicMessage.Builder builder = DynamicMessage.newBuilder(outer);
+    set(builder, "s", value.getStructValue());
+    Message message = builder.build();
+    Validator validator = ValidatorFactory.newBuilder().build();
+
+    assertThat(outcome(validator, message)).as("protobuf-java").isEqualTo("[]");
+    assertThat(outcome(validator, MapValidateMessage.copyOf(message)))
+        .as("ValidateMessage")
+        .isEqualTo("[]");
   }
 
   private static Stream<Arguments> standardRules() {

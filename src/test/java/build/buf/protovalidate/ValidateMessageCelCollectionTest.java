@@ -30,10 +30,17 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.Int64Value;
+import com.google.protobuf.Message;
+import com.google.protobuf.WrappersProto;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -99,6 +106,65 @@ public class ValidateMessageCelCollectionTest {
       })
   public void readsUnsignedListElements(String expression) {
     assertThat(outcome(plainOuter(buildOuterDescriptor(expression)))).isEqualTo("[]");
+  }
+
+  // Reading a list inside a comprehension once checked and converted the whole list per element.
+  @Test
+  public void ruleReadsEachFieldOnce() throws Exception {
+    Descriptor outer =
+        buildOuterDescriptor("this.items.all(i, this.items.exists(j, j.name == i.name))");
+    Descriptor inner = outer.getFile().findMessageTypeByName("Inner");
+    FieldDescriptor items = outer.findFieldByName("items");
+    List<Object> elements = new ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      elements.add(
+          new MapValidateMessage(
+              inner, Collections.singletonMap(inner.findFieldByName("name"), "n" + i)));
+    }
+    MapValidateMessage fields =
+        new MapValidateMessage(outer, Collections.singletonMap(items, elements));
+    AtomicInteger reads = new AtomicInteger();
+    ValidateMessage counting =
+        new ValidateMessage() {
+          @Override
+          public Descriptor getDescriptorForType() {
+            return outer;
+          }
+
+          @Override
+          public boolean hasField(FieldDescriptor field) {
+            return fields.hasField(field);
+          }
+
+          @Override
+          public @Nullable Object getField(FieldDescriptor field) {
+            if (field.equals(items)) {
+              reads.incrementAndGet();
+            }
+            return fields.getField(field);
+          }
+        };
+
+    assertThat(validator.validate(counting).getViolations()).isEmpty();
+    assertThat(reads.get()).isLessThan(elements.size());
+  }
+
+  // A ValidateMessage's wrapper fields read as scalars, but a protobuf-java message's read as
+  // wrapper messages.
+  @Test
+  public void structEqualsMessageWithWrapperFields() {
+    Descriptor inner = buildOuterDescriptor("true").getFile().findMessageTypeByName("Inner");
+    Message protobuf =
+        DynamicMessage.newBuilder(inner)
+            .setField(inner.findFieldByName("w"), Int64Value.of(5))
+            .addRepeatedField(inner.findFieldByName("ws"), Int64Value.of(6))
+            .build();
+    ValidateMessageStruct struct = new ValidateMessageStruct(MapValidateMessage.copyOf(protobuf));
+
+    assertThat(struct).isEqualTo(protobuf);
+    assertThat(struct)
+        .isNotEqualTo(
+            protobuf.toBuilder().setField(inner.findFieldByName("w"), Int64Value.of(7)).build());
   }
 
   // Each call builds new descriptor instances, as a runtime with its own descriptors has.
@@ -282,6 +348,13 @@ public class ValidateMessageCelCollectionTest {
             .setName("Inner")
             .addField(field("name", 1, FieldDescriptorProto.Type.TYPE_STRING))
             .addField(innerField("child", 2))
+            .addField(
+                field("w", 3, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setTypeName(".google.protobuf.Int64Value"))
+            .addField(
+                field("ws", 4, FieldDescriptorProto.Type.TYPE_MESSAGE)
+                    .setLabel(FieldDescriptorProto.Label.LABEL_REPEATED)
+                    .setTypeName(".google.protobuf.Int64Value"))
             .build();
     try {
       return FileDescriptor.buildFrom(
@@ -290,12 +363,13 @@ public class ValidateMessageCelCollectionTest {
                   .setPackage("test.v1")
                   .setSyntax("proto3")
                   .addDependency(ValidateProto.getDescriptor().getName())
+                  .addDependency(WrappersProto.getDescriptor().getName())
                   .addEnumType(enumType)
                   .addMessageType(inner)
                   .addMessageType(scalars)
                   .addMessageType(outer)
                   .build(),
-              new FileDescriptor[] {ValidateProto.getDescriptor()})
+              new FileDescriptor[] {ValidateProto.getDescriptor(), WrappersProto.getDescriptor()})
           .findMessageTypeByName("Outer");
     } catch (Exception e) {
       throw new IllegalStateException(e);

@@ -21,6 +21,7 @@ import dev.cel.common.types.CelType;
 import dev.cel.common.types.StructTypeReference;
 import dev.cel.common.values.NullValue;
 import dev.cel.common.values.StructValue;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,6 +37,9 @@ import org.jspecify.annotations.Nullable;
 final class ValidateMessageStruct extends StructValue<String, ValidateMessageStruct> {
   private final ValidateMessage message;
   private final Descriptor descriptor;
+  // A rule may read the same field many times, for example a list inside a comprehension, and
+  // each read would otherwise check and convert the whole value again.
+  private final Map<String, Object> selected = new HashMap<>();
 
   ValidateMessageStruct(ValidateMessage message) {
     this.message = message;
@@ -61,6 +65,15 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
 
   @Override
   public Object select(String fieldName) {
+    Object value = selected.get(fieldName);
+    if (value == null) {
+      value = read(fieldName);
+      selected.put(fieldName, value);
+    }
+    return value;
+  }
+
+  private Object read(String fieldName) {
     FieldDescriptor field = ValidateMessages.requiredField(descriptor, fieldName);
     // CEL reads an unset wrapper field as null, not as the wrapped default.
     if (!field.isRepeated()
@@ -127,7 +140,21 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessageStr
     return null;
   }
 
+  // A ValidateMessage's wrapper fields read as their scalar, but a protobuf-java message's read
+  // as the wrapper message, so compare wrappers by the value they hold.
+  private static Object unwrap(Object value) {
+    if (value instanceof Message
+        && ValidateMessages.isWrapper(((Message) value).getDescriptorForType())) {
+      Message wrapper = (Message) value;
+      FieldDescriptor field = wrapper.getDescriptorForType().findFieldByName("value");
+      return ProtoAdapter.scalarToCel(field.getType(), wrapper.getField(field));
+    }
+    return value;
+  }
+
   private static boolean celEquals(Object left, Object right) {
+    left = unwrap(left);
+    right = unwrap(right);
     ValidateMessageStruct struct = asStruct(left);
     if (struct != null) {
       return struct.equals(right);
