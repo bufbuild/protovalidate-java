@@ -16,11 +16,16 @@ package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.Message;
 import dev.cel.common.types.CelType;
 import dev.cel.common.types.StructTypeReference;
 import dev.cel.common.values.NullValue;
 import dev.cel.common.values.StructValue;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Presents a {@link ValidateMessage} to CEL as a struct. CEL reads fields with {@link #select},
@@ -28,7 +33,7 @@ import java.util.Optional;
  */
 // Messages are only read during validation, so the struct is effectively immutable.
 @SuppressWarnings("Immutable")
-final class ValidateMessageStruct extends StructValue<String, ValidateMessage> {
+final class ValidateMessageStruct extends StructValue<String, ValidateMessageStruct> {
   private final ValidateMessage message;
   private final Descriptor descriptor;
 
@@ -37,9 +42,11 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessage> {
     this.descriptor = message.getDescriptorForType();
   }
 
+  // CEL unwraps a struct to value() when it ends a select chain. Returning the struct keeps the
+  // message readable and comparable by contents after that, as protobuf-java messages are.
   @Override
-  public ValidateMessage value() {
-    return message;
+  public ValidateMessageStruct value() {
+    return this;
   }
 
   @Override
@@ -69,5 +76,81 @@ final class ValidateMessageStruct extends StructValue<String, ValidateMessage> {
   public Optional<Object> find(String fieldName) {
     FieldDescriptor field = ValidateMessages.requiredField(descriptor, fieldName);
     return message.hasField(field) ? Optional.of(select(fieldName)) : Optional.empty();
+  }
+
+  @Override
+  public boolean equals(@Nullable Object other) {
+    ValidateMessageStruct that = asStruct(other);
+    if (that == null || !descriptor.getFullName().equals(that.descriptor.getFullName())) {
+      return false;
+    }
+    for (FieldDescriptor field : descriptor.getFields()) {
+      boolean present = message.hasField(field);
+      if (present != that.message.hasField(field)) {
+        return false;
+      }
+      if (present && !celEquals(select(field.getName()), that.select(field.getName()))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @Override
+  public int hashCode() {
+    int hash = descriptor.getFullName().hashCode();
+    for (FieldDescriptor field : descriptor.getFields()) {
+      if (message.hasField(field)) {
+        hash = 31 * hash + field.getNumber();
+      }
+    }
+    return hash;
+  }
+
+  // A protobuf-java message is compared field by field, so CEL message literals and nested
+  // protobuf-java values compare equal to structs with the same contents.
+  private static @Nullable ValidateMessageStruct asStruct(@Nullable Object value) {
+    if (value instanceof ValidateMessageStruct) {
+      return (ValidateMessageStruct) value;
+    }
+    if (value instanceof Message) {
+      return new ValidateMessageStruct(new ProtobufValidateMessage((Message) value));
+    }
+    return null;
+  }
+
+  private static boolean celEquals(Object left, Object right) {
+    ValidateMessageStruct struct = asStruct(left);
+    if (struct != null) {
+      return struct.equals(right);
+    }
+    if (left instanceof List && right instanceof List) {
+      List<?> leftList = (List<?>) left;
+      List<?> rightList = (List<?>) right;
+      if (leftList.size() != rightList.size()) {
+        return false;
+      }
+      for (int i = 0; i < leftList.size(); i++) {
+        if (!celEquals(leftList.get(i), rightList.get(i))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (left instanceof Map && right instanceof Map) {
+      Map<?, ?> leftMap = (Map<?, ?>) left;
+      Map<?, ?> rightMap = (Map<?, ?>) right;
+      if (leftMap.size() != rightMap.size()) {
+        return false;
+      }
+      for (Map.Entry<?, ?> entry : leftMap.entrySet()) {
+        if (!rightMap.containsKey(entry.getKey())
+            || !celEquals(entry.getValue(), rightMap.get(entry.getKey()))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    return Objects.equals(left, right);
   }
 }
