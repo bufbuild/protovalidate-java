@@ -19,6 +19,7 @@ import build.buf.validate.FieldPath;
 import build.buf.validate.FieldRules;
 import build.buf.validate.Ignore;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.Message;
 import java.util.Collections;
 import java.util.List;
 
@@ -94,11 +95,11 @@ final class FieldEvaluator implements Evaluator {
     if (this.shouldIgnoreAlways()) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    ValidateMessage message = val.messageValue();
+    Message message = val.messageValue();
     if (message == null) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    boolean hasField = message.hasField(descriptor);
+    boolean hasField = isFieldSet(message, descriptor);
     if (required && !hasField) {
       return Collections.singletonList(
           RuleViolation.newBuilder()
@@ -112,6 +113,18 @@ final class FieldEvaluator implements Evaluator {
     if (this.shouldIgnoreEmpty() && !hasField) {
       return RuleViolation.NO_VIOLATIONS;
     }
-    return valueEvaluator.evaluate(ValidateMessages.field(message, descriptor), failFast);
+    return valueEvaluator.evaluate(
+        new ObjectValue(descriptor, message.getField(descriptor)), failFast);
+  }
+
+  /**
+   * Returns whether the given field is set on the message. Handles repeated and map fields, which
+   * are not supported by {@link Message#hasField}.
+   */
+  static boolean isFieldSet(Message message, FieldDescriptor field) {
+    if (field.isRepeated()) {
+      return message.getRepeatedFieldCount(field) != 0;
+    }
+    return message.hasField(field);
   }
 }

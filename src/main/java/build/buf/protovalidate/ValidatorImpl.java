@@ -48,17 +48,9 @@ final class ValidatorImpl implements Validator {
     if (msg == null) {
       return ValidationResult.EMPTY;
     }
-    return validate(new ProtobufValidateMessage(msg));
-  }
-
-  @Override
-  public ValidationResult validate(ValidateMessage message) throws ValidationException {
-    if (message == null) {
-      return ValidationResult.EMPTY;
-    }
-    Evaluator evaluator = evaluatorBuilder.load(message.getDescriptorForType());
-    List<RuleViolation.Builder> result =
-        evaluator.evaluate(new ValidateMessageValue(message), this.failFast);
+    Descriptor descriptor = msg.getDescriptorForType();
+    Evaluator evaluator = evaluatorBuilder.load(descriptor);
+    List<RuleViolation.Builder> result = evaluator.evaluate(new MessageValue(msg), this.failFast);
     if (result.isEmpty()) {
       return ValidationResult.EMPTY;
     }

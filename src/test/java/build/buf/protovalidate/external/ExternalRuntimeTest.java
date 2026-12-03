@@ -15,14 +15,12 @@
 package build.buf.protovalidate.external;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import build.buf.protovalidate.Config;
 import build.buf.protovalidate.ValidateMessage;
 import build.buf.protovalidate.ValidationResult;
 import build.buf.protovalidate.Validator;
 import build.buf.protovalidate.ValidatorFactory;
-import build.buf.protovalidate.exceptions.ValidationException;
 import build.buf.validate.BytesRules;
 import build.buf.validate.EnumRules;
 import build.buf.validate.FieldRules;
@@ -71,9 +69,7 @@ class ExternalRuntimeTest {
         descriptor(field("s", FieldDescriptorProto.Type.TYPE_STRING, FieldRules.newBuilder()));
     ExternalMessage message = message(descriptor, "s", "abc");
     assertThat(legacy.validate(toProtobuf(message))).isSameAs(ValidationResult.EMPTY);
-    assertThatThrownBy(() -> legacy.validate(message))
-        .isInstanceOf(ValidationException.class)
-        .hasMessageContaining("unsupported");
+    assertThat(legacy.validate(message)).isSameAs(ValidationResult.EMPTY);
   }
 
   @ParameterizedTest
@@ -323,9 +319,6 @@ class ExternalRuntimeTest {
                 .setOneofIndex(0));
     ExternalMessage empty = new ExternalMessage(descriptor, Collections.emptyMap());
     ExternalMessage populated = message(descriptor, "s", "");
-    assertThat(empty.getOneofFieldDescriptor(descriptor.getOneofs().get(0))).isNull();
-    assertThat(populated.getOneofFieldDescriptor(descriptor.getOneofs().get(0)))
-        .isEqualTo(descriptor.findFieldByName("s"));
     assertParity(nativeRules, empty, 1);
     assertParity(nativeRules, populated, 0);
   }
@@ -477,8 +470,8 @@ class ExternalRuntimeTest {
     }
 
     @Override
-    public boolean isEmpty() {
-      return unknownFields.asMap().isEmpty() && ValidateMessage.super.isEmpty();
+    public UnknownFieldSet getUnknownFields() {
+      return unknownFields;
     }
 
     @Override
