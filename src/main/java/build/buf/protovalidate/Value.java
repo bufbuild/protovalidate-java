@@ -72,8 +72,8 @@ interface Value {
   Object celValue();
 
   /**
-   * Returns the JVM representation specified in the {@link Value} type table, cast to {@code
-   * clazz}.
+   * Get the underlying value and cast it to the class type. Native rules, map keys, ignore checks
+   * and violation values read this, while CEL reads {@link #celValue}.
    *
    * <p>Values returned by {@link ValidateMessage#getField}, {@link #repeatedValue}, or {@link
    * #mapValue} must support {@code Object.class} for violation details, including message-valued
@@ -85,5 +85,5 @@ interface Value {
    * @return The value cast to the inferred class type.
    * @param <T> The class type.
    */
-  <T> T jvmValue(Class<T> clazz);
+  <T> T value(Class<T> clazz);
 }

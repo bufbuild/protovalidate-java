@@ -71,7 +71,7 @@ final class ObjectValue implements Value {
   }
 
   @Override
-  public <T> T jvmValue(Class<T> clazz) {
+  public <T> T value(Class<T> clazz) {
     if (value instanceof Descriptors.EnumValueDescriptor) {
       return clazz.cast((long) ((Descriptors.EnumValueDescriptor) value).getNumber());
     }

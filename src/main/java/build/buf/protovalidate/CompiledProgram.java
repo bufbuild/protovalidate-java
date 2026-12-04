@@ -65,6 +65,11 @@ final class CompiledProgram {
     this.globals = globals;
   }
 
+  // Custom CEL rules have no rule value to report and no rule variable to bind.
+  CompiledProgram(Program program, Expression source, @Nullable FieldPath rulePath) {
+    this(program, source, rulePath, null, null);
+  }
+
   /**
    * Evaluate the compiled program with a given set of {@link Variable} variables.
    *

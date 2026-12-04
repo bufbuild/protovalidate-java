@@ -222,21 +222,21 @@ final class PlainValue implements Value {
   }
 
   @Override
-  public <T> T jvmValue(Class<T> clazz) {
+  public <T> T value(Class<T> clazz) {
     // ObjectValue reports protobuf-java Timestamp and Duration values as java.time values,
     // including inside a whole list, but ListElementValue reports a single element as a message.
     if (isList()) {
       List<Object> out = new ArrayList<>();
       for (Value item : repeatedValue()) {
         ValidateMessage itemMessage = item.messageValue();
-        out.add(itemMessage != null ? timeOrMessage(itemMessage) : item.jvmValue(Object.class));
+        out.add(itemMessage != null ? timeOrMessage(itemMessage) : item.value(Object.class));
       }
       return clazz.cast(out);
     }
     if (isMap()) {
       Map<Object, Object> out = new HashMap<>();
       for (Map.Entry<Value, Value> entry : mapValue().entrySet()) {
-        out.put(entry.getKey().jvmValue(Object.class), entry.getValue().jvmValue(Object.class));
+        out.put(entry.getKey().value(Object.class), entry.getValue().value(Object.class));
       }
       return clazz.cast(out);
     }

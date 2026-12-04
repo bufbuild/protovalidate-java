@@ -77,7 +77,7 @@ final class EnumEvaluator implements Evaluator {
   @Override
   public List<RuleViolation.Builder> evaluate(Value val, boolean failFast)
       throws ExecutionException {
-    Number enumValue = val.jvmValue(Number.class);
+    Number enumValue = val.value(Number.class);
     if (enumValue == null) {
       return RuleViolation.NO_VIOLATIONS;
     }

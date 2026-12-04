@@ -62,7 +62,7 @@ final class ListElementValue implements Value {
   }
 
   @Override
-  public <T> T jvmValue(Class<T> clazz) {
+  public <T> T value(Class<T> clazz) {
     Descriptors.FieldDescriptor.Type type = fieldDescriptor.getType();
     if (type == Descriptors.FieldDescriptor.Type.MESSAGE) {
       return clazz.cast(value);

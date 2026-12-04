@@ -67,7 +67,7 @@ public class ValidateMessageTest {
 
   @ParameterizedTest(name = "nativeRules={0}, stringResult={1}, valid={2}")
   @MethodSource("customRuleCases")
-  public void customRulesDoNotReadMessageJvmValues(
+  public void customRulesDoNotReadMessagesAsScalars(
       boolean nativeRules, boolean stringResult, boolean valid) throws Exception {
     String result = stringResult ? " ? '' : 'invalid name'" : "";
     Rule messageRule =
@@ -330,16 +330,16 @@ public class ValidateMessageTest {
   }
 
   @Test
-  public void messageValueJvmValueUnsupported() throws Exception {
-    // A message has no raw scalar form, so jvmValue is unsupported on a message-backed Value.
+  public void valueUnsupportedOnMessageValue() throws Exception {
+    // A message has no scalar form, so value(Class) is unsupported on a message-backed Value.
     Descriptors.Descriptor descriptor = buildPersonDescriptor();
     Descriptors.Descriptor addressDescriptor =
         descriptor.findFieldByName("address").getMessageType();
 
     Value messageValue = new ValidateMessageValue(address(addressDescriptor, "Main Street"));
-    assertThatThrownBy(() -> messageValue.jvmValue(Object.class))
+    assertThatThrownBy(() -> messageValue.value(Object.class))
         .isInstanceOf(UnsupportedOperationException.class)
-        .hasMessageContaining("jvmValue returns a raw scalar for native rule evaluation")
+        .hasMessageContaining("value(Class) returns a scalar for native rule evaluation")
         .hasMessageContaining("not supported on a message value")
         .hasMessageContaining("use messageValue() or celValue() instead");
   }

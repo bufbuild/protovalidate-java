@@ -110,7 +110,7 @@ final class ValueEvaluator implements Evaluator {
       ValidateMessage message = val.messageValue();
       return message != null && message.isEmpty();
     }
-    Object value = val.jvmValue(Object.class);
+    Object value = val.value(Object.class);
     if (zero instanceof Long && value instanceof Number) {
       return ((Number) value).longValue() == (Long) zero;
     }

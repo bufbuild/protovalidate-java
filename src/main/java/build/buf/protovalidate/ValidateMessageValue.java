@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** A {@link Value} for a whole message, such as the one being validated or a rule. */
+/** A {@link Value} for the message being validated. */
 final class ValidateMessageValue implements Value {
 
   private final ValidateMessage message;
@@ -50,9 +50,9 @@ final class ValidateMessageValue implements Value {
   }
 
   @Override
-  public <T> T jvmValue(Class<T> clazz) {
+  public <T> T value(Class<T> clazz) {
     throw new UnsupportedOperationException(
-        "jvmValue returns a raw scalar for native rule evaluation and is not supported on a message"
+        "value(Class) returns a scalar for native rule evaluation and is not supported on a message"
             + " value; use messageValue() or celValue() instead");
   }
 
