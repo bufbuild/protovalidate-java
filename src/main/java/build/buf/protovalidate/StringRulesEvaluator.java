@@ -589,7 +589,7 @@ final class StringRulesEvaluator implements Evaluator {
       }
     }
 
-    if (pattern != null && !pattern.matches(strVal)) {
+    if (pattern != null && !pattern.matcher(strVal).find()) {
       violations =
           RuleBase.add(
               violations,
