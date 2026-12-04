@@ -42,7 +42,9 @@ interface Value {
   @Nullable ValidateMessage messageValue();
 
   /**
-   * Returns the raw representation specified in the {@link Value} type table for native rules.
+   * Get the underlying value without CEL conversion. For protobuf-java messages, this is the value
+   * as protobuf-java provides it. For other runtimes, it is the plain value from {@link
+   * ValidateMessage#getField}, or the protobuf default when the field is unset.
    *
    * @return The non-null raw value.
    */

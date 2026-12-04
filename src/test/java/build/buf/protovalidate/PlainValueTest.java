@@ -71,6 +71,28 @@ public class PlainValueTest {
         .hasMessageContaining(value.getClass().getName());
   }
 
+  // Value.messageValue() promises null for collections, and the two implementations must agree.
+  @Test
+  public void messageValueIsNullForCollections() {
+    FieldDescriptor repeated = field(DescriptorProto.getDescriptor(), "field");
+    FieldDescriptor map = field(Struct.getDescriptor(), "fields");
+    DescriptorProto withField =
+        DescriptorProto.newBuilder().addField(FieldDescriptorProto.getDefaultInstance()).build();
+    Struct withEntry =
+        Struct.newBuilder().putFields("k", com.google.protobuf.Value.getDefaultInstance()).build();
+
+    assertThat(new ObjectValue(repeated, withField.getField(repeated)).messageValue()).isNull();
+    assertThat(new ObjectValue(map, withEntry.getField(map)).messageValue()).isNull();
+    assertThat(new PlainValue(repeated, Collections.emptyList(), false).messageValue()).isNull();
+    assertThat(new PlainValue(map, Collections.emptyMap(), false).messageValue()).isNull();
+    assertThat(
+            new ObjectValue(
+                    field(FieldDescriptorProto.getDescriptor(), "options"),
+                    FieldOptions.getDefaultInstance())
+                .messageValue())
+        .isNotNull();
+  }
+
   @Test
   public void rejectsWrongElementType() {
     FieldDescriptor field = field(DescriptorProto.getDescriptor(), "reserved_name");
