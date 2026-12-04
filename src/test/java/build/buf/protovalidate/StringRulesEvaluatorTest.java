@@ -22,6 +22,7 @@ import com.example.noimports.validationtest.ExampleStringConst;
 import com.example.noimports.validationtest.ExampleStringEmail;
 import com.example.noimports.validationtest.ExampleStringHostAndPort;
 import com.example.noimports.validationtest.ExampleStringMinMaxLen;
+import com.example.noimports.validationtest.ExampleStringPattern;
 import com.example.noimports.validationtest.HttpHeaderName;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import org.junit.jupiter.api.Test;
@@ -120,6 +121,24 @@ class StringRulesEvaluatorTest {
             v.validate(ExampleStringHostAndPort.newBuilder().setVal("not-a-host-and-port").build())
                 .isSuccess())
         .isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"a", "ab", "battery-1", "x y"})
+  void stringPatternAcceptsSubstringMatch(String input) throws ValidationException {
+    Validator v = nativeValidator();
+    assertThat(v.validate(ExampleStringPattern.newBuilder().setVal(input).build()).isSuccess())
+        .isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", ""})
+  void stringPatternRejectsNonMatching(String input) throws ValidationException {
+    Validator v = nativeValidator();
+    ValidationResult result = v.validate(ExampleStringPattern.newBuilder().setVal(input).build());
+    assertThat(result.isSuccess()).isFalse();
+    assertThat(result.getViolations()).hasSize(1);
+    assertThat(result.getViolations().get(0).toProto().getRuleId()).isEqualTo("string.pattern");
   }
 
   @Test
