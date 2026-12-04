@@ -17,7 +17,6 @@ package build.buf.protovalidate;
 import build.buf.protovalidate.exceptions.ExecutionException;
 import build.buf.validate.FieldPathElement;
 import com.google.protobuf.Descriptors.OneofDescriptor;
-import com.google.protobuf.Message;
 import java.util.Collections;
 import java.util.List;
 
@@ -48,7 +47,7 @@ final class OneofEvaluator implements Evaluator {
   @Override
   public List<RuleViolation.Builder> evaluate(Value val, boolean failFast)
       throws ExecutionException {
-    Message message = val.messageValue();
+    ValidateMessage message = val.messageValue();
     if (message == null || !required || (message.getOneofFieldDescriptor(descriptor) != null)) {
       return RuleViolation.NO_VIOLATIONS;
     }

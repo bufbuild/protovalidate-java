@@ -647,11 +647,7 @@ final class EvaluatorBuilder {
         try {
           compiledPrograms.add(
               new CompiledProgram(
-                  cel.createProgram(astExpression.ast),
-                  astExpression.source,
-                  rulePath,
-                  new MessageValue(rules.get(i)),
-                  null));
+                  cel.createProgram(astExpression.ast), astExpression.source, rulePath));
         } catch (CelEvaluationException e) {
           throw new CompilationException("failed to evaluate rule " + rules.get(i).getId(), e);
         }

@@ -69,11 +69,13 @@ public class Main {
       }
       Config cfg = cfgBuilder.build();
       Validator validator = ValidatorFactory.newBuilder().withConfig(cfg).build();
+      boolean validateMessage = Boolean.parseBoolean(System.getenv("VALIDATE_MESSAGE"));
 
       TestConformanceResponse.Builder responseBuilder = TestConformanceResponse.newBuilder();
       Map<String, TestResult> resultsMap = new HashMap<>();
       for (Map.Entry<String, Any> entry : request.getCasesMap().entrySet()) {
-        TestResult testResult = testCase(validator, descriptorMap, entry.getValue());
+        TestResult testResult =
+            testCase(validator, descriptorMap, entry.getValue(), validateMessage);
         resultsMap.put(entry.getKey(), testResult);
       }
       responseBuilder.putAllResults(resultsMap);
@@ -84,7 +86,10 @@ public class Main {
   }
 
   static TestResult testCase(
-      Validator validator, Map<String, Descriptors.Descriptor> fileDescriptors, Any testCase)
+      Validator validator,
+      Map<String, Descriptors.Descriptor> fileDescriptors,
+      Any testCase,
+      boolean validateMessage)
       throws InvalidProtocolBufferException {
     String fullName = testCase.getTypeUrl();
     int slash = fullName.indexOf('/');
@@ -98,12 +103,16 @@ public class Main {
     ByteString testCaseValue = testCase.getValue();
     DynamicMessage dynamicMessage =
         DynamicMessage.newBuilder(descriptor).mergeFrom(testCaseValue).build();
-    return validate(validator, dynamicMessage);
+    return validate(validator, dynamicMessage, validateMessage);
   }
 
-  private static TestResult validate(Validator validator, DynamicMessage dynamicMessage) {
+  private static TestResult validate(
+      Validator validator, DynamicMessage dynamicMessage, boolean validateMessage) {
     try {
-      ValidationResult result = validator.validate(dynamicMessage);
+      ValidationResult result =
+          validateMessage
+              ? validator.validate(new PlainValidateMessage(dynamicMessage))
+              : validator.validate(dynamicMessage);
       if (result.isSuccess()) {
         return TestResult.newBuilder().setSuccess(true).build();
       }
