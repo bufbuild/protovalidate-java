@@ -58,7 +58,6 @@ final class ObjectValue implements Value {
   @Override
   public ValidateMessage messageValue() {
     if (message == null
-        && !fieldDescriptor.isRepeated()
         && fieldDescriptor.getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE) {
       message = new ProtobufValidateMessage((Message) value);
     }
@@ -72,9 +71,6 @@ final class ObjectValue implements Value {
 
   @Override
   public <T> T value(Class<T> clazz) {
-    if (value instanceof Descriptors.EnumValueDescriptor) {
-      return clazz.cast((long) ((Descriptors.EnumValueDescriptor) value).getNumber());
-    }
     return clazz.cast(ProtoAdapter.toCel(fieldDescriptor, value));
   }
 

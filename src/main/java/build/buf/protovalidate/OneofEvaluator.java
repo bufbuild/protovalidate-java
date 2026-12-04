@@ -48,11 +48,7 @@ final class OneofEvaluator implements Evaluator {
   public List<RuleViolation.Builder> evaluate(Value val, boolean failFast)
       throws ExecutionException {
     ValidateMessage message = val.messageValue();
-    if (message == null) {
-      return RuleViolation.NO_VIOLATIONS;
-    }
-    boolean hasField = message.getOneofFieldDescriptor(descriptor) != null;
-    if (!required || hasField) {
+    if (message == null || !required || (message.getOneofFieldDescriptor(descriptor) != null)) {
       return RuleViolation.NO_VIOLATIONS;
     }
     return Collections.singletonList(
