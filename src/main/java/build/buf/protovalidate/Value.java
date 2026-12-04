@@ -15,7 +15,6 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors;
-import com.google.protobuf.Message;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -23,8 +22,35 @@ import org.jspecify.annotations.Nullable;
 /**
  * {@link Value} is a wrapper around a protobuf value that provides helper methods for accessing the
  * value.
+ *
+ * <p>Field values and collection elements use the following representations. Unsigned raw integers
+ * use the signed Java type with the same bit pattern. Enum numbers must fit in a signed 32-bit
+ * integer.
+ *
+ * <table>
+ * <caption>Value representations by protobuf type</caption>
+ * <tr><th>Protobuf type</th><th>{@code rawValue()}</th><th>{@code jvmValue(Object.class)}</th></tr>
+ * <tr><td>32-bit signed integers</td><td>{@link Integer}</td><td>{@link Integer} or {@link Long}</td></tr>
+ * <tr><td>64-bit signed integers</td><td>{@link Long}</td><td>{@link Long}</td></tr>
+ * <tr><td>32-bit unsigned integers</td><td>{@link Integer}</td><td>{@link com.google.common.primitives.UnsignedLong}</td></tr>
+ * <tr><td>64-bit unsigned integers</td><td>{@link Long}</td><td>{@link com.google.common.primitives.UnsignedLong}</td></tr>
+ * <tr><td>float</td><td>{@link Float}</td><td>{@link Double}</td></tr>
+ * <tr><td>double</td><td>{@link Double}</td><td>{@link Double}</td></tr>
+ * <tr><td>bool</td><td>{@link Boolean}</td><td>{@link Boolean}</td></tr>
+ * <tr><td>string</td><td>{@link String}</td><td>{@link String}</td></tr>
+ * <tr><td>bytes</td><td>{@link com.google.protobuf.ByteString}</td><td>{@link dev.cel.common.values.CelByteString}</td></tr>
+ * <tr><td>enum</td><td>{@link Descriptors.EnumValueDescriptor}, {@link Integer}, or {@link Long}</td><td>{@link Integer} or {@link Long}</td></tr>
+ * <tr><td>message or group</td><td>The runtime's message object</td><td>The runtime's message object or its adapted representation</td></tr>
+ * <tr><td>repeated</td><td>{@link List} of raw elements</td><td>{@link List} of JVM elements</td></tr>
+ * <tr><td>map</td><td>{@link Map} of raw keys and values, or a {@link List} of protobuf-java entry messages</td><td>{@link Map} of JVM keys and values</td></tr>
+ * </table>
+ *
+ * <p>Message validation and emptiness checks use {@link #messageValue()}, so message objects need
+ * not implement protobuf-java's {@code Message} or compare equal across runtimes. The
+ * representation returned by {@link #celValue()} must independently satisfy CEL's type
+ * requirements.
  */
-interface Value {
+public interface Value {
   /**
    * Get the field descriptor that corresponds to the underlying Value, if it is a message field.
    *
@@ -34,35 +60,17 @@ interface Value {
   Descriptors.@Nullable FieldDescriptor fieldDescriptor();
 
   /**
-   * Get the underlying value as a {@link Message} type.
+   * Get the underlying value as a {@link ValidateMessage} type.
    *
-   * @return The underlying {@link Message} value. null if the underlying value is not a {@link
-   *     Message} type.
+   * @return A non-null view for a singular message or message element; null for scalar and
+   *     collection values.
    */
-  @Nullable Message messageValue();
+  @Nullable ValidateMessage messageValue();
 
   /**
-   * Get the underlying value and cast it to the class type.
+   * Returns the raw representation specified in the {@link Value} type table for native rules.
    *
-   * @param clazz The inferred class.
-   * @return The value casted to the inferred class type.
-   * @param <T> The class type.
-   */
-  <T> T value(Class<T> clazz);
-
-  /**
-   * Returns the underlying protobuf Java value without any CEL-specific adaptation.
-   *
-   * <p>{@link #value(Class)} routes scalars through {@code ProtoAdapter.toCel}, which converts
-   * {@code int32→Long}, {@code uint32→UnsignedLong}, {@code float→Double}, {@code bytes→
-   * CelByteString}, etc. — appropriate for the CEL evaluation path but lossy for native rule
-   * evaluators that compare against raw protobuf field values. Native evaluators in {@code
-   * build.buf.protovalidate.rules} use this method to obtain values they can compare directly with
-   * the values they read off the typed rule message.
-   *
-   * @return The underlying value as protobuf-java provides it. Non-null for all values produced by
-   *     the evaluator pipeline (field reads, list elements, message wrappers — all guarantee a
-   *     value).
+   * @return The non-null raw value.
    */
   Object rawValue();
 
@@ -78,7 +86,30 @@ interface Value {
    * Get the underlying value as a map.
    *
    * @return The underlying value as a map. Empty map is returned if the underlying type is not a
-   *     list.
+   *     map.
    */
   Map<Value, Value> mapValue();
+
+  /**
+   * Get the underlying value as it should be provided to CEL.
+   *
+   * @return The underlying value as a CEL-compatible type.
+   */
+  Object celValue();
+
+  /**
+   * Returns the JVM representation specified in the {@link Value} type table, cast to {@code
+   * clazz}.
+   *
+   * <p>Values returned by {@link ValidateMessage#getField}, {@link #repeatedValue}, or {@link
+   * #mapValue} must support {@code Object.class} for violation details, including message-valued
+   * fields and elements. Scalars must also support their compatible Java supertypes: numeric values
+   * accept {@code Number.class}, booleans accept {@code Boolean.class}, and strings accept {@code
+   * String.class}. Scalar zero-value checks use this representation.
+   *
+   * @param clazz The inferred class.
+   * @return The value cast to the inferred class type.
+   * @param <T> The class type.
+   */
+  <T> T jvmValue(Class<T> clazz);
 }

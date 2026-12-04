@@ -17,6 +17,7 @@ package build.buf.protovalidate;
 import build.buf.protovalidate.exceptions.ExecutionException;
 import build.buf.validate.FieldPath;
 import com.google.protobuf.Descriptors;
+import com.google.protobuf.Message;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -71,7 +72,7 @@ final class ValueEvaluator implements Evaluator {
   @Override
   public List<RuleViolation.Builder> evaluate(Value val, boolean failFast)
       throws ExecutionException {
-    if (this.shouldIgnore(val.value(Object.class))) {
+    if (ignoreEmpty && isZeroValue(val)) {
       return RuleViolation.NO_VIOLATIONS;
     }
     List<RuleViolation.Builder> allViolations = new ArrayList<>();
@@ -104,7 +105,15 @@ final class ValueEvaluator implements Evaluator {
     this.zero = zero;
   }
 
-  private boolean shouldIgnore(Object value) {
-    return this.ignoreEmpty && Objects.equals(value, this.zero);
+  private boolean isZeroValue(Value val) {
+    if (zero instanceof Message) {
+      ValidateMessage message = val.messageValue();
+      return message != null && message.isEmpty();
+    }
+    Object value = val.jvmValue(Object.class);
+    if (zero instanceof Long && value instanceof Number) {
+      return ((Number) value).longValue() == (Long) zero;
+    }
+    return Objects.equals(value, zero);
   }
 }
