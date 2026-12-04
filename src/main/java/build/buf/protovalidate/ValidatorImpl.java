@@ -60,7 +60,7 @@ final class ValidatorImpl implements Validator {
     Evaluator evaluator = evaluatorBuilder.load(message.getDescriptorForType());
     List<RuleViolation.Builder> result;
     try {
-      result = evaluator.evaluate(new ValidateMessageValue(message), this.failFast);
+      result = evaluator.evaluate(new MessageValue(message), this.failFast);
     } catch (IllegalArgumentException e) {
       // A CEL rule that reads a field of the wrong type already reports it as an
       // ExecutionException, so a native rule that reads it first does the same.

@@ -20,13 +20,18 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** A {@link Value} for the message being validated. */
-final class ValidateMessageValue implements Value {
+/** The {@link Value} type that contains a {@link ValidateMessage}. */
+final class MessageValue implements Value {
 
-  private final ValidateMessage message;
+  private final ValidateMessage value;
 
-  ValidateMessageValue(ValidateMessage message) {
-    this.message = message;
+  /**
+   * Constructs a {@link MessageValue} with the provided message value.
+   *
+   * @param value The message value.
+   */
+  MessageValue(ValidateMessage value) {
+    this.value = value;
   }
 
   @Override
@@ -36,17 +41,12 @@ final class ValidateMessageValue implements Value {
 
   @Override
   public ValidateMessage messageValue() {
-    return message;
-  }
-
-  @Override
-  public Object rawValue() {
-    return message;
+    return value;
   }
 
   @Override
   public Object celValue() {
-    return ValidateMessages.cel(message);
+    return ValidateMessages.cel(value);
   }
 
   @Override
@@ -54,6 +54,11 @@ final class ValidateMessageValue implements Value {
     throw new UnsupportedOperationException(
         "value(Class) returns a scalar for native rule evaluation and is not supported on a message"
             + " value; use messageValue() or celValue() instead");
+  }
+
+  @Override
+  public Object rawValue() {
+    return value;
   }
 
   @Override

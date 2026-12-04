@@ -336,7 +336,7 @@ public class ValidateMessageTest {
     Descriptors.Descriptor addressDescriptor =
         descriptor.findFieldByName("address").getMessageType();
 
-    Value messageValue = new ValidateMessageValue(address(addressDescriptor, "Main Street"));
+    Value messageValue = new MessageValue(address(addressDescriptor, "Main Street"));
     assertThatThrownBy(() -> messageValue.value(Object.class))
         .isInstanceOf(UnsupportedOperationException.class)
         .hasMessageContaining("value(Class) returns a scalar for native rule evaluation")
