@@ -534,15 +534,15 @@ final class CustomOverload {
    * </ul>
    */
   static boolean isHostname(String val) {
-    if (val.length() > 253) {
-      return false;
-    }
-
     String str;
     if (val.endsWith(".")) {
       str = val.substring(0, val.length() - 1);
     } else {
       str = val;
+    }
+
+    if (str.length() > 253) {
+      return false;
     }
 
     boolean allDigits = false;

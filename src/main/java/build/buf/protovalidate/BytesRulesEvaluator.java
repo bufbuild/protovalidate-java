@@ -378,7 +378,7 @@ final class BytesRulesEvaluator implements Evaluator {
         // suite expects pattern checks to fail loudly on non-UTF-8 input.
         throw new ExecutionException("must be valid UTF-8 to apply regexp");
       }
-      if (!pattern.matches(bytesVal.toStringUtf8())) {
+      if (!pattern.matcher(bytesVal.toStringUtf8()).find()) {
         violations =
             RuleBase.add(
                 violations,
