@@ -17,6 +17,8 @@ package build.buf.protovalidate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import build.buf.validate.DurationRules;
+import build.buf.validate.TimestampRules;
 import com.google.protobuf.BoolValue;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.BytesValue;
@@ -32,6 +34,8 @@ import com.google.protobuf.Int64Value;
 import com.google.protobuf.StringValue;
 import com.google.protobuf.Struct;
 import com.google.protobuf.UInt32Value;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -54,6 +58,14 @@ public class PlainValueTest {
         Arguments.of(
             field(FieldDescriptorProto.getDescriptor(), "options"),
             FieldOptions.getDefaultInstance(),
+            "ValidateMessage"),
+        Arguments.of(
+            field(TimestampRules.getDescriptor(), "const"),
+            Duration.ofSeconds(1),
+            "ValidateMessage"),
+        Arguments.of(
+            field(DurationRules.getDescriptor(), "const"),
+            Instant.ofEpochSecond(1),
             "ValidateMessage"),
         Arguments.of(
             field(DescriptorProto.getDescriptor(), "field"), Collections.emptySet(), "List"),

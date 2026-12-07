@@ -19,6 +19,8 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -39,9 +41,68 @@ final class PlainValue implements Value {
 
   PlainValue(FieldDescriptor field, @Nullable Object value, boolean element) {
     this.field = field;
-    this.value = value;
     this.element = element;
+    this.value = normalize(value);
     checkType();
+  }
+
+  // Converts the alternative Java types getField accepts into the canonical ones, copying a list
+  // or map only when an element changes. Identity comparison detects that a conversion happened.
+  @SuppressWarnings("ReferenceEquality")
+  private @Nullable Object normalize(@Nullable Object raw) {
+    if (raw instanceof List && isList()) {
+      List<?> list = (List<?>) raw;
+      List<@Nullable Object> out = null;
+      for (int i = 0; i < list.size(); i++) {
+        Object item = list.get(i);
+        Object normalized = normalizeElement(field, item);
+        if (normalized != item && out == null) {
+          out = new ArrayList<>(list.subList(0, i));
+        }
+        if (out != null) {
+          out.add(normalized);
+        }
+      }
+      return out == null ? raw : out;
+    }
+    if (raw instanceof Map && isMap()) {
+      FieldDescriptor valueField = field.getMessageType().findFieldByNumber(2);
+      Map<?, ?> map = (Map<?, ?>) raw;
+      Map<@Nullable Object, @Nullable Object> out = null;
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        Object normalized = normalizeElement(valueField, entry.getValue());
+        if (normalized != entry.getValue() && out == null) {
+          out = new LinkedHashMap<>(map);
+        }
+        if (out != null) {
+          out.put(entry.getKey(), normalized);
+        }
+      }
+      return out == null ? raw : out;
+    }
+    if (isList() || isMap()) {
+      // checkType rejects anything other than a List or Map here.
+      return raw;
+    }
+    return normalizeElement(field, raw);
+  }
+
+  private @Nullable Object normalizeElement(FieldDescriptor typeField, @Nullable Object item) {
+    return item == null ? null : normalizeNonNull(typeField, item);
+  }
+
+  private Object normalizeNonNull(FieldDescriptor typeField, Object item) {
+    if (typeField.getJavaType() != JavaType.MESSAGE || item instanceof ValidateMessage) {
+      return item;
+    }
+    Descriptor type = typeField.getMessageType();
+    if (item instanceof Instant && type.getFullName().equals("google.protobuf.Timestamp")) {
+      return WellKnownValidateMessage.timestamp(type, (Instant) item);
+    }
+    if (item instanceof Duration && type.getFullName().equals("google.protobuf.Duration")) {
+      return WellKnownValidateMessage.duration(type, (Duration) item);
+    }
+    return item;
   }
 
   // Fails here, naming the field, instead of as a ClassCastException in a rule evaluator. Lists

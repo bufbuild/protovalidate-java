@@ -89,6 +89,13 @@ public interface ValidateMessage {
    *   <li>message: a {@link ValidateMessage}
    * </ul>
    *
+   * <p>Some well-known types also accept the Java value that runtimes commonly map them to:
+   *
+   * <ul>
+   *   <li>google.protobuf.Timestamp: {@link java.time.Instant}
+   *   <li>google.protobuf.Duration: {@link java.time.Duration}
+   * </ul>
+   *
    * <p>Repeated fields are a {@link java.util.List} of those values, and map fields a {@link
    * java.util.Map}. If a value has a different type, validation fails with an exception that names
    * the field.
