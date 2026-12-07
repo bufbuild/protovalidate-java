@@ -38,7 +38,6 @@ import com.google.protobuf.DynamicMessage;
 import com.google.protobuf.Message;
 import com.google.protobuf.Timestamp;
 import com.google.protobuf.TimestampProto;
-import com.google.protobuf.WrappersProto;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -240,14 +239,9 @@ public class ValidateMessageJavaValuesTest {
                   .setSyntax("proto3")
                   .addDependency("google/protobuf/timestamp.proto")
                   .addDependency("google/protobuf/duration.proto")
-                  .addDependency("google/protobuf/wrappers.proto")
                   .addMessageType(messageType)
                   .build(),
-              new FileDescriptor[] {
-                TimestampProto.getDescriptor(),
-                DurationProto.getDescriptor(),
-                WrappersProto.getDescriptor()
-              })
+              new FileDescriptor[] {TimestampProto.getDescriptor(), DurationProto.getDescriptor()})
           .findMessageTypeByName("JavaValues");
     } catch (Exception e) {
       throw new IllegalStateException(e);

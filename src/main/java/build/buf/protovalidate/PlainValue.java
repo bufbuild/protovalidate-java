@@ -81,6 +81,7 @@ final class PlainValue implements Value {
       return out == null ? raw : out;
     }
     if (isList() || isMap()) {
+      // checkType rejects anything other than a List or Map here.
       return raw;
     }
     return normalizeElement(field, raw);
