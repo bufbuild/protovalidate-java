@@ -6,7 +6,7 @@ error-prone = "2.53.0"
 junit = "5.14.4"
 maven-publish = "0.37.0"
 protobuf = "4.36.2"
-re2j = "1.8"
+re2j = "1.9"
 
 [libraries]
 assertj = { module = "org.assertj:assertj-core", version.ref = "assertj" }
