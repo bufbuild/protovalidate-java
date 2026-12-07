@@ -96,6 +96,12 @@ final class PlainValue implements Value {
       return item;
     }
     Descriptor type = typeField.getMessageType();
+    if (ValidateMessages.isWrapper(type)) {
+      FieldDescriptor valueField = ValidateMessages.requiredField(type, "value");
+      Object wrapped = normalizeNonNull(valueField, item);
+      requireElement(valueField, wrapped);
+      return WellKnownValidateMessage.wrapper(type, valueField, wrapped);
+    }
     if (item instanceof Instant && type.getFullName().equals("google.protobuf.Timestamp")) {
       return WellKnownValidateMessage.timestamp(type, (Instant) item);
     }
