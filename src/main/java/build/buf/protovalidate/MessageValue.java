@@ -15,24 +15,22 @@
 package build.buf.protovalidate;
 
 import com.google.protobuf.Descriptors;
-import com.google.protobuf.Message;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** The {@link Value} type that contains a {@link com.google.protobuf.Message}. */
+/** The {@link Value} type that contains a {@link ValidateMessage}. */
 final class MessageValue implements Value {
 
-  /** Object type since the object type is inferred from the field descriptor. */
-  private final Object value;
+  private final ValidateMessage value;
 
   /**
    * Constructs a {@link MessageValue} with the provided message value.
    *
    * @param value The message value.
    */
-  MessageValue(Message value) {
+  MessageValue(ValidateMessage value) {
     this.value = value;
   }
 
@@ -42,13 +40,20 @@ final class MessageValue implements Value {
   }
 
   @Override
-  public Message messageValue() {
-    return (Message) value;
+  public ValidateMessage messageValue() {
+    return value;
+  }
+
+  @Override
+  public Object celValue() {
+    return ValidateMessages.cel(value);
   }
 
   @Override
   public <T> T value(Class<T> clazz) {
-    return clazz.cast(value);
+    throw new UnsupportedOperationException(
+        "value(Class) returns a scalar for native rule evaluation and is not supported on a message"
+            + " value; use messageValue() or celValue() instead");
   }
 
   @Override

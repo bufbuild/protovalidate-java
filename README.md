@@ -77,6 +77,24 @@ Validator validator = ValidatorFactory.newBuilder().withConfig(config).build();
 
 Forward compatibility is preserved by a clone-and-clear contract: when protovalidate adds a new rule that this codebase hasn't yet implemented natively, the rule remains on the residual `FieldRules` and CEL enforces it. Native evaluation is an optimization, never a replacement.
 
+## Other Protobuf runtimes
+
+`protovalidate-java` validates protobuf-java messages out of the box. To validate messages from another JVM Protobuf runtime without converting them to protobuf-java first, wrap each message in a `ValidateMessage` that returns plain Java values for its fields:
+
+```java
+final class MyMessage implements ValidateMessage {
+    @Override public Descriptor getDescriptorForType() { ... }
+    // Repeated and map fields are present when non-empty.
+    @Override public boolean hasField(FieldDescriptor field) { ... }
+    // The field's value, or null when unset; nested messages are also ValidateMessages.
+    @Override public @Nullable Object getField(FieldDescriptor field) { ... }
+}
+
+ValidationResult result = validator.validate(new MyMessage(message));
+```
+
+The Javadoc on `ValidateMessage.getField` lists the Java type to return for each Protobuf field type. `protovalidate-java` converts these values for CEL itself, so implementations don't depend on CEL. For a complete implementation backed by a `Map`, see [`ExternalRuntimeTest`](src/test/java/build/buf/protovalidate/external/ExternalRuntimeTest.java).
+
 ## Additional languages and repositories
 
 Protovalidate isn't just for Java! You might be interested in sibling repositories for other languages:

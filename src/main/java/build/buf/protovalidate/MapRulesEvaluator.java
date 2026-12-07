@@ -18,6 +18,7 @@ import build.buf.validate.FieldRules;
 import build.buf.validate.MapRules;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -96,10 +97,10 @@ final class MapRulesEvaluator implements Evaluator {
 
   @Override
   public List<RuleViolation.Builder> evaluate(Value val, boolean failFast) {
-    // Java protobuf returns map fields as a List of synthetic key/value entry messages; the size
-    // is the pair count.
-    List<?> entries = (List<?>) val.rawValue();
-    long size = entries.size();
+    // protobuf-java returns map fields as a List of key/value entry messages, and other runtimes
+    // return a Map; either way the size is the pair count.
+    Object entries = val.rawValue();
+    long size = entries instanceof Map ? ((Map<?, ?>) entries).size() : ((List<?>) entries).size();
     List<RuleViolation.Builder> violations = null;
 
     if (minPairs != null && size < minPairs) {
