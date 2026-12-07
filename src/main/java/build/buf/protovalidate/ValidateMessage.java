@@ -84,7 +84,10 @@ public interface ValidateMessage {
    *   <li>int32, sint32, sfixed32, uint32, fixed32: {@link Integer}
    *   <li>int64, sint64, sfixed64, uint64, fixed64: {@link Long}
    *   <li>float: {@link Float}; double: {@link Double}; bool: {@link Boolean}
-   *   <li>string: {@link String}; bytes: {@link com.google.protobuf.ByteString}
+   *   <li>string: {@link String}
+   *   <li>bytes: {@link com.google.protobuf.ByteString}, {@code byte[]} or {@link
+   *       java.nio.ByteBuffer}. Arrays and buffers are read without copying, so they must not
+   *       change while validation runs.
    *   <li>enum: the number as an {@link Integer}
    *   <li>message: a {@link ValidateMessage}
    * </ul>
