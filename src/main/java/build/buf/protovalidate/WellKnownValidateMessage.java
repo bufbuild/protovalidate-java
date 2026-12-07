@@ -19,6 +19,7 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -43,9 +44,8 @@ final class WellKnownValidateMessage implements ValidateMessage {
 
   static WellKnownValidateMessage wrapper(
       Descriptor descriptor, FieldDescriptor valueField, Object value) {
-    Map<FieldDescriptor, Object> fields = new HashMap<>();
-    fields.put(valueField, value);
-    return new WellKnownValidateMessage(descriptor, fields, null);
+    return new WellKnownValidateMessage(
+        descriptor, Collections.singletonMap(valueField, value), null);
   }
 
   static WellKnownValidateMessage timestamp(Descriptor descriptor, Instant instant) {
