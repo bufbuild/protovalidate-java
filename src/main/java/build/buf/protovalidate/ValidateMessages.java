@@ -67,6 +67,12 @@ final class ValidateMessages {
 
   /** Returns a Timestamp as an {@link Instant} and a Duration as a {@link Duration}, or null. */
   static @Nullable Object time(ValidateMessage message) {
+    if (message instanceof WellKnownValidateMessage) {
+      Object time = ((WellKnownValidateMessage) message).time();
+      if (time != null) {
+        return time;
+      }
+    }
     String name = message.getDescriptorForType().getFullName();
     try {
       if (name.equals("google.protobuf.Timestamp")) {
