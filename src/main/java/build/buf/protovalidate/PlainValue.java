@@ -19,6 +19,8 @@ import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.EnumValueDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
+import com.google.protobuf.UnsafeByteOperations;
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -92,6 +94,17 @@ final class PlainValue implements Value {
   }
 
   private Object normalizeNonNull(FieldDescriptor typeField, Object item) {
+    if (typeField.getJavaType() == JavaType.BYTE_STRING) {
+      // Validation only reads the bytes, so wrapping instead of copying is safe as long as the
+      // caller does not modify them during validation, which getField documents.
+      if (item instanceof byte[]) {
+        return UnsafeByteOperations.unsafeWrap((byte[]) item);
+      }
+      if (item instanceof ByteBuffer) {
+        return UnsafeByteOperations.unsafeWrap((ByteBuffer) item);
+      }
+      return item;
+    }
     if (typeField.getJavaType() != JavaType.MESSAGE || item instanceof ValidateMessage) {
       return item;
     }

@@ -54,6 +54,8 @@ import com.google.protobuf.TimestampProto;
 import com.google.protobuf.UInt32Value;
 import com.google.protobuf.UInt64Value;
 import com.google.protobuf.WrappersProto;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -93,11 +95,19 @@ public class ValidateMessageJavaValuesTest {
     protoValues.put("w", Int32Value.of(20));
     javaValues.put("mw", singletonMap("k", "ok"));
     protoValues.put("mw", singletonMap("k", StringValue.of("ok")));
-    javaValues.put("bw", ByteString.copyFromUtf8("ok"));
+    javaValues.put("bw", bytes("ok"));
     protoValues.put("bw", BytesValue.of(ByteString.copyFromUtf8("ok")));
+    ByteBuffer positioned = ByteBuffer.wrap(bytes("xabc"));
+    positioned.position(1);
+    javaValues.put("b", positioned);
+    protoValues.put("b", ByteString.copyFromUtf8("abc"));
+    javaValues.put("rb", Arrays.asList(bytes("a"), ByteBuffer.wrap(bytes("b"))));
+    protoValues.put(
+        "rb", Arrays.asList(ByteString.copyFromUtf8("a"), ByteString.copyFromUtf8("b")));
 
     assertThat(violations(nativeRules, protoMessage(protoValues))).isEmpty();
     assertThat(violations(nativeRules, javaMessage(javaValues))).isEmpty();
+    assertThat(positioned.position()).isEqualTo(1);
   }
 
   @ParameterizedTest(name = "nativeRules={0}")
@@ -118,16 +128,23 @@ public class ValidateMessageJavaValuesTest {
     protoValues.put("w", Int32Value.of(0));
     javaValues.put("mw", singletonMap("k", "x"));
     protoValues.put("mw", singletonMap("k", StringValue.of("x")));
-    javaValues.put("bw", ByteString.copyFromUtf8("x"));
+    javaValues.put("bw", ByteBuffer.wrap(bytes("x")));
     protoValues.put("bw", BytesValue.of(ByteString.copyFromUtf8("x")));
+    javaValues.put("b", bytes("ab"));
+    protoValues.put("b", ByteString.copyFromUtf8("ab"));
+    javaValues.put("rb", Arrays.asList(bytes("a"), ByteBuffer.wrap(bytes("a"))));
+    protoValues.put(
+        "rb", Arrays.asList(ByteString.copyFromUtf8("a"), ByteString.copyFromUtf8("a")));
 
     List<String> expected = violations(nativeRules, protoMessage(protoValues));
     assertThat(expected)
         .containsExactlyInAnyOrder(
+            "bytes.len@b",
             "bytes.min_len@bw",
             "duration.lt@d",
             "int32.gt@w",
             "java_values@",
+            "repeated.unique@rb",
             "string.min_len@mw",
             "timestamp.gt@mts",
             "timestamp.gt@rts",
@@ -265,6 +282,10 @@ public class ValidateMessageJavaValuesTest {
     return Timestamp.newBuilder().setSeconds(seconds).setNanos(nanos).build();
   }
 
+  private static byte[] bytes(String value) {
+    return value.getBytes(StandardCharsets.UTF_8);
+  }
+
   private static Map<Object, Object> singletonMap(Object key, Object value) {
     Map<Object, Object> map = new LinkedHashMap<>();
     map.put(key, value);
@@ -281,7 +302,8 @@ public class ValidateMessageJavaValuesTest {
             "this.mts['k'] > timestamp('2000-01-01T00:00:00Z')",
             "this.w == 20",
             "this.mw['k'] == 'ok'",
-            "this.bw == b'ok'");
+            "this.bw == b'ok'",
+            "this.b == b'abc'");
     Rule messageRule =
         Rule.newBuilder()
             .setId("java_values")
@@ -336,6 +358,18 @@ public class ValidateMessageJavaValuesTest {
         7,
         ".google.protobuf.BytesValue",
         FieldRules.newBuilder().setBytes(BytesRules.newBuilder().setMinLen(2)).build());
+    addField(
+        messageType,
+        "b",
+        8,
+        "bytes",
+        FieldRules.newBuilder().setBytes(BytesRules.newBuilder().setLen(3)).build());
+    addRepeatedField(
+        messageType,
+        "rb",
+        9,
+        "bytes",
+        FieldRules.newBuilder().setRepeated(RepeatedRules.newBuilder().setUnique(true)).build());
     try {
       return FileDescriptor.buildFrom(
               FileDescriptorProto.newBuilder()

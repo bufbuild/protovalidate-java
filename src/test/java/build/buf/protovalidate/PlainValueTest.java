@@ -53,7 +53,7 @@ public class PlainValueTest {
         Arguments.of(field(DoubleValue.getDescriptor(), "value"), 1.0f, "Double"),
         Arguments.of(field(BoolValue.getDescriptor(), "value"), "true", "Boolean"),
         Arguments.of(field(StringValue.getDescriptor(), "value"), 1, "String"),
-        Arguments.of(field(BytesValue.getDescriptor(), "value"), new byte[] {1}, "ByteString"),
+        Arguments.of(field(BytesValue.getDescriptor(), "value"), "x", "ByteString"),
         Arguments.of(field(FieldDescriptorProto.getDescriptor(), "type"), "TYPE_INT32", "Integer"),
         Arguments.of(
             field(FieldDescriptorProto.getDescriptor(), "options"),
