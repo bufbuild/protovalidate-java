@@ -14,10 +14,12 @@
 
 package build.buf.protovalidate;
 
+import com.google.protobuf.ByteString;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +40,12 @@ final class WellKnownValidateMessage implements ValidateMessage {
     this.descriptor = descriptor;
     this.fields = fields;
     this.time = time;
+  }
+
+  static WellKnownValidateMessage wrapper(
+      Descriptor descriptor, FieldDescriptor valueField, Object value) {
+    return new WellKnownValidateMessage(
+        descriptor, Collections.singletonMap(valueField, value), null);
   }
 
   static WellKnownValidateMessage timestamp(Descriptor descriptor, Instant instant) {
@@ -77,7 +85,29 @@ final class WellKnownValidateMessage implements ValidateMessage {
   @Override
   public boolean hasField(FieldDescriptor field) {
     Object value = fields.get(field);
-    return value instanceof Number && ((Number) value).longValue() != 0;
+    if (value == null) {
+      return false;
+    }
+    // Matches protobuf-java, which treats -0.0 as set.
+    if (value instanceof Float) {
+      return Float.floatToRawIntBits((Float) value) != 0;
+    }
+    if (value instanceof Double) {
+      return Double.doubleToRawLongBits((Double) value) != 0;
+    }
+    if (value instanceof Number) {
+      return ((Number) value).longValue() != 0;
+    }
+    if (value instanceof Boolean) {
+      return (Boolean) value;
+    }
+    if (value instanceof String) {
+      return !((String) value).isEmpty();
+    }
+    if (value instanceof ByteString) {
+      return !((ByteString) value).isEmpty();
+    }
+    return true;
   }
 
   @Override

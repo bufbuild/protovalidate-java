@@ -15,15 +15,23 @@
 package build.buf.protovalidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import build.buf.protovalidate.exceptions.ExecutionException;
+import build.buf.validate.BytesRules;
 import build.buf.validate.DurationRules;
 import build.buf.validate.FieldRules;
+import build.buf.validate.Int32Rules;
 import build.buf.validate.MapRules;
 import build.buf.validate.MessageRules;
 import build.buf.validate.RepeatedRules;
 import build.buf.validate.Rule;
+import build.buf.validate.StringRules;
 import build.buf.validate.TimestampRules;
 import build.buf.validate.ValidateProto;
+import com.google.protobuf.BoolValue;
+import com.google.protobuf.ByteString;
+import com.google.protobuf.BytesValue;
 import com.google.protobuf.DescriptorProtos.DescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldDescriptorProto;
 import com.google.protobuf.DescriptorProtos.FieldOptions;
@@ -32,12 +40,20 @@ import com.google.protobuf.DescriptorProtos.MessageOptions;
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FileDescriptor;
+import com.google.protobuf.DoubleValue;
 import com.google.protobuf.Duration;
 import com.google.protobuf.DurationProto;
 import com.google.protobuf.DynamicMessage;
+import com.google.protobuf.FloatValue;
+import com.google.protobuf.Int32Value;
+import com.google.protobuf.Int64Value;
 import com.google.protobuf.Message;
+import com.google.protobuf.StringValue;
 import com.google.protobuf.Timestamp;
 import com.google.protobuf.TimestampProto;
+import com.google.protobuf.UInt32Value;
+import com.google.protobuf.UInt64Value;
+import com.google.protobuf.WrappersProto;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -45,7 +61,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -70,6 +89,12 @@ public class ValidateMessageJavaValuesTest {
     protoValues.put("rts", Arrays.asList(timestamp(1, 0), timestamp(2, 0)));
     javaValues.put("mts", singletonMap("k", Instant.ofEpochSecond(1_000_000_000L)));
     protoValues.put("mts", singletonMap("k", timestamp(1_000_000_000L, 0)));
+    javaValues.put("w", 20);
+    protoValues.put("w", Int32Value.of(20));
+    javaValues.put("mw", singletonMap("k", "ok"));
+    protoValues.put("mw", singletonMap("k", StringValue.of("ok")));
+    javaValues.put("bw", ByteString.copyFromUtf8("ok"));
+    protoValues.put("bw", BytesValue.of(ByteString.copyFromUtf8("ok")));
 
     assertThat(violations(nativeRules, protoMessage(protoValues))).isEmpty();
     assertThat(violations(nativeRules, javaMessage(javaValues))).isEmpty();
@@ -89,16 +114,75 @@ public class ValidateMessageJavaValuesTest {
     protoValues.put("rts", Arrays.asList(timestamp(1, 0), timestamp(-1, 0)));
     javaValues.put("mts", singletonMap("k", Instant.ofEpochSecond(-1)));
     protoValues.put("mts", singletonMap("k", timestamp(-1, 0)));
+    javaValues.put("w", 0);
+    protoValues.put("w", Int32Value.of(0));
+    javaValues.put("mw", singletonMap("k", "x"));
+    protoValues.put("mw", singletonMap("k", StringValue.of("x")));
+    javaValues.put("bw", ByteString.copyFromUtf8("x"));
+    protoValues.put("bw", BytesValue.of(ByteString.copyFromUtf8("x")));
 
     List<String> expected = violations(nativeRules, protoMessage(protoValues));
     assertThat(expected)
         .containsExactlyInAnyOrder(
+            "bytes.min_len@bw",
             "duration.lt@d",
+            "int32.gt@w",
             "java_values@",
+            "string.min_len@mw",
             "timestamp.gt@mts",
             "timestamp.gt@rts",
             "timestamp.gt@ts");
     assertThat(violations(nativeRules, javaMessage(javaValues))).isEqualTo(expected);
+  }
+
+  @ParameterizedTest(name = "nativeRules={0}")
+  @ValueSource(booleans = {true, false})
+  public void wrapperValueOfWrongTypeNamesTheField(boolean nativeRules) {
+    Map<String, Object> javaValues = new HashMap<>();
+    javaValues.put("w", "20");
+
+    assertThatThrownBy(() -> violations(nativeRules, javaMessage(javaValues)))
+        .isInstanceOf(ExecutionException.class)
+        .hasMessageContaining("java_values.JavaValues.w")
+        .hasMessageContaining("Integer");
+  }
+
+  private static Stream<Named<Message>> wrappers() {
+    return Stream.<Message>of(
+            DoubleValue.of(0.0),
+            DoubleValue.of(-0.0),
+            DoubleValue.of(Double.NaN),
+            FloatValue.of(0.0f),
+            FloatValue.of(-0.0f),
+            Int64Value.of(0),
+            Int64Value.of(1),
+            UInt64Value.of(-1),
+            Int32Value.of(0),
+            Int32Value.of(-1),
+            UInt32Value.of(1),
+            BoolValue.of(false),
+            BoolValue.of(true),
+            StringValue.of(""),
+            StringValue.of("x"),
+            BytesValue.of(ByteString.EMPTY),
+            BytesValue.of(ByteString.copyFromUtf8("x")))
+        .map(proto -> {
+          FieldDescriptor valueField = proto.getDescriptorForType().findFieldByName("value");
+          return Named.of(
+              proto.getDescriptorForType().getName() + "(" + proto.getField(valueField) + ")",
+              proto);
+        });
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("wrappers")
+  public void wrapperPresenceMatchesProtobuf(Message proto) {
+    Descriptor type = proto.getDescriptorForType();
+    FieldDescriptor valueField = type.findFieldByName("value");
+    ValidateMessage message =
+        WellKnownValidateMessage.wrapper(type, valueField, proto.getField(valueField));
+
+    assertThat(message.hasField(valueField)).isEqualTo(proto.hasField(valueField));
   }
 
   @ParameterizedTest(name = "seconds={0}")
@@ -194,7 +278,10 @@ public class ValidateMessageJavaValuesTest {
             "this.ts > timestamp('2000-01-01T00:00:00Z')",
             "this.d == duration('-1.25s')",
             "this.rts.size() == 2",
-            "this.mts['k'] > timestamp('2000-01-01T00:00:00Z')");
+            "this.mts['k'] > timestamp('2000-01-01T00:00:00Z')",
+            "this.w == 20",
+            "this.mw['k'] == 'ok'",
+            "this.bw == b'ok'");
     Rule messageRule =
         Rule.newBuilder()
             .setId("java_values")
@@ -231,6 +318,24 @@ public class ValidateMessageJavaValuesTest {
             .setRepeated(RepeatedRules.newBuilder().setItems(timestampAfterEpoch))
             .build());
     addMapField(messageType, "mts", 4, ".google.protobuf.Timestamp", timestampAfterEpoch);
+    addField(
+        messageType,
+        "w",
+        5,
+        ".google.protobuf.Int32Value",
+        FieldRules.newBuilder().setInt32(Int32Rules.newBuilder().setGt(10)).build());
+    addMapField(
+        messageType,
+        "mw",
+        6,
+        ".google.protobuf.StringValue",
+        FieldRules.newBuilder().setString(StringRules.newBuilder().setMinLen(2)).build());
+    addField(
+        messageType,
+        "bw",
+        7,
+        ".google.protobuf.BytesValue",
+        FieldRules.newBuilder().setBytes(BytesRules.newBuilder().setMinLen(2)).build());
     try {
       return FileDescriptor.buildFrom(
               FileDescriptorProto.newBuilder()
@@ -239,9 +344,14 @@ public class ValidateMessageJavaValuesTest {
                   .setSyntax("proto3")
                   .addDependency("google/protobuf/timestamp.proto")
                   .addDependency("google/protobuf/duration.proto")
+                  .addDependency("google/protobuf/wrappers.proto")
                   .addMessageType(messageType)
                   .build(),
-              new FileDescriptor[] {TimestampProto.getDescriptor(), DurationProto.getDescriptor()})
+              new FileDescriptor[] {
+                TimestampProto.getDescriptor(),
+                DurationProto.getDescriptor(),
+                WrappersProto.getDescriptor()
+              })
           .findMessageTypeByName("JavaValues");
     } catch (Exception e) {
       throw new IllegalStateException(e);

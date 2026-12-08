@@ -94,6 +94,8 @@ public interface ValidateMessage {
    * <ul>
    *   <li>google.protobuf.Timestamp: {@link java.time.Instant}
    *   <li>google.protobuf.Duration: {@link java.time.Duration}
+   *   <li>wrapper types such as google.protobuf.Int32Value: the wrapped value, using the type for
+   *       its {@code value} field above
    * </ul>
    *
    * <p>Repeated fields are a {@link java.util.List} of those values, and map fields a {@link
