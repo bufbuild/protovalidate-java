@@ -275,6 +275,21 @@ message FloatDoubleNaNNegZero {
   double dneg_zero = 4 [(buf.validate.field).double.const = -0.0];
 }
 
+// NaN never matches, which is exactly what these fixtures exercise.
+message DoubleNaNIn {
+  // buf:lint:ignore PROTOVALIDATE
+  double val = 1 [(buf.validate.field).double = {
+    in: [nan]
+  }];
+}
+
+message DoubleNaNNotIn {
+  // buf:lint:ignore PROTOVALIDATE
+  double val = 1 [(buf.validate.field).double = {
+    not_in: [nan]
+  }];
+}
+
 // Multi-rule fixtures used to exercise failFast and residual-clearing semantics.
 //
 // Each field has two scalar rules (or a count + element rule) so a value that violates the
