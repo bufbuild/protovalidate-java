@@ -2,7 +2,7 @@
 assertj = "3.27.7"
 buf = "1.76.0"
 cel = "0.16.0"
-error-prone = "2.53.0"
+error-prone = "2.54.0"
 junit = "5.14.5"
 maven-publish = "0.37.0"
 protobuf = "4.37.0"
